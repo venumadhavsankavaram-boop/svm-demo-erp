@@ -12,13 +12,17 @@
 //      * a user tied to a branch is locked to it;
 //      * a group-level Admin/Principal picks the branch in the top bar (kept on their session), default = main;
 //      * a Student/Parent login follows the branch of their own student record.
+//  - SHIFTS: a double-shift school (one building, a morning and an afternoon batch) is the same machinery with
+//    branches of kind 'shift'. A shift has a start and end time. Differences from a campus: rooms are shared by
+//    both shifts, printouts keep the school's own name, and a teacher or other staff member with no shift set
+//    can work in either shift (switch in the top bar; the shift running right now is the default).
 //  - Shared across all branches (never filtered): fee structure and fee types, academic years, exam types and
 //    grading, subjects, the staff directory and staff attendance, holidays, website content, school profile.
 //  - Table records are filtered in the GET response and stamped on write; settings lists stored under
 //    /api/kv/:key are kept per branch under the key "<key>@<branchId>" (the main branch keeps the plain key).
 import { sql, addColumnIfMissing } from './db.js';
 
-let ctx = { MANAGEMENT_ROLES: ['Admin', 'Principal'], PARENT_LOGIN_ROLES: ['Student', 'Parent'], auditNote() {}, sessionHash() { return null; }, getLinkedStudent: null };
+let ctx = { MANAGEMENT_ROLES: ['Admin', 'Principal'], PARENT_LOGIN_ROLES: ['Student', 'Parent'], auditNote() {}, sessionHash() { return null; }, getLinkedStudent: null, schoolTz: 'Asia/Kolkata' };
 export function initBranches(c) { ctx = { ...ctx, ...c }; }
 
 // Resource -> table, and which request field names the student the record belongs to (so the record always
@@ -63,6 +67,9 @@ export async function ensureBranchSchema() {
     if (!SAFE.test(t.table)) continue;
     try { await addColumnIfMissing(t.table, 'branch_id VARCHAR(64)'); } catch (e) { console.error('branch_id column on ' + t.table + ':', e.message); }
   }
+  for (const c of ["kind VARCHAR(16) NOT NULL DEFAULT 'campus'", 'start_time VARCHAR(5)', 'end_time VARCHAR(5)']) {
+    try { await addColumnIfMissing('branches', c); } catch (e) { console.error('branches column:', e.message); }
+  }
   try { await addColumnIfMissing('sessions', 'active_branch VARCHAR(64)'); } catch (e) { console.error('sessions.active_branch:', e.message); }
   const have = await sql`SELECT id FROM branches LIMIT 1`;
   if (!have.length) {
@@ -78,9 +85,27 @@ export async function getBranches(force) {
   let rows;
   try { rows = await sql`SELECT * FROM branches ORDER BY is_main DESC, sort_order ASC, created_at ASC`; }
   catch (e) { console.error('branches table unavailable, running as a single branch:', e.message); return cache.list || []; }
-  const list = rows.map(r => ({ id: r.id, name: r.name, code: r.code || '', address: r.address || '', phone: r.phone || '', email: r.email || '', isMain: !!Number(r.is_main) }));
+  const list = rows.map(r => ({ id: r.id, name: r.name, code: r.code || '', address: r.address || '', phone: r.phone || '', email: r.email || '', isMain: !!Number(r.is_main), kind: r.kind === 'shift' ? 'shift' : 'campus', startTime: validHM(r.start_time), endTime: validHM(r.end_time) }));
   cache = { at: Date.now(), list };
   return list;
+}
+
+export const validHM = v => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')) ? String(v) : '');
+// Shift school = more than one branch and every branch is a shift.
+export const isShiftMode = branches => !!branches && branches.length >= 2 && branches.every(b => b.kind === 'shift');
+// The shift running right now: the one whose time window holds the clock, otherwise the latest one that has started.
+export function currentShiftId(branches, hhmm) {
+  const sh = branches.filter(b => b.kind === 'shift');
+  if (!sh.length) return null;
+  const withTime = sh.filter(b => b.startTime).sort((a, b) => a.startTime.localeCompare(b.startTime));
+  if (!withTime.length) return sh[0].id;
+  const inside = withTime.find(b => hhmm >= b.startTime && (!b.endTime || hhmm < b.endTime));
+  if (inside) return inside.id;
+  const started = withTime.filter(b => hhmm >= b.startTime);
+  return (started.length ? started[started.length - 1] : withTime[0]).id;
+}
+export function nowHM(tz) {
+  try { return new Date().toLocaleTimeString('en-GB', { timeZone: tz || 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).replace(/^24/, '00'); } catch (_) { return '09:00'; }
 }
 
 const userCache = new Map(); // userId -> { at, branchId, linkedStudent }
@@ -103,7 +128,8 @@ export async function resolveScope(req) {
   const branches = await getBranches();
   const mainId = (branches.find(b => b.isMain) || branches[0] || { id: 'main' }).id;
   const multi = branches.length >= 2;
-  const out = { multi, mainId, branches, branchId: mainId, all: false, locked: false, groupLevel: false };
+  const shiftMode = isShiftMode(branches);
+  const out = { multi, mainId, branches, branchId: mainId, all: false, locked: false, groupLevel: false, shiftMode, switchable: false };
   if (multi) {
     const u = req.authUser;
     const ids = new Set(branches.map(b => b.id));
@@ -125,8 +151,16 @@ export async function resolveScope(req) {
         if (a === 'all') { out.all = true; out.branchId = null; }
         else out.branchId = a && ids.has(a) ? a : mainId;
       } else {
-        out.branchId = mainId; // staff with no branch set behave as before: they work in the main branch
         out.locked = true;
+        if (shiftMode) {
+          // A teacher (or other staff member) with no shift set can work in either shift: the one they last chose,
+          // else the shift running right now.
+          const a = req.sessionActiveBranch;
+          out.switchable = true;
+          out.branchId = a && a !== 'all' && ids.has(a) ? a : currentShiftId(branches, nowHM(ctx.schoolTz)) || mainId;
+        } else {
+          out.branchId = mainId; // staff with no branch set behave as before: they work in the main branch
+        }
       }
     }
   }
@@ -168,7 +202,7 @@ export async function branchGuard(req, res, resource) {
   const scope = await resolveScope(req);
   req.branchScope = scope;
   if (!scope.multi) return false;
-  const group = !!def.group;
+  const group = !!def.group || (scope.shiftMode && resource === 'rooms');
   const method = req.method;
 
   if (method === 'GET') {
@@ -349,8 +383,8 @@ export function installBranchRoutes(app) {
     try {
       if (!authed(req, res)) return;
       const scope = await resolveScope(req);
-      const list = scope.locked ? scope.branches.filter(b => b.id === scope.branchId) : scope.branches;
-      res.json({ multi: scope.multi, mainId: scope.mainId, branches: list, scope: { branchId: scope.branchId, all: scope.all, locked: scope.locked, groupLevel: scope.groupLevel || !scope.multi } });
+      const list = scope.locked && !scope.switchable ? scope.branches.filter(b => b.id === scope.branchId) : scope.branches;
+      res.json({ multi: scope.multi, shiftMode: scope.shiftMode, mainId: scope.mainId, branches: list, scope: { branchId: scope.branchId, all: scope.all, locked: scope.locked, groupLevel: scope.groupLevel || !scope.multi, switchable: !!scope.switchable } });
     } catch (e) { console.error('branches list:', e); res.status(500).json({ error: 'Something went wrong on the server.' }); }
   });
 
@@ -384,7 +418,10 @@ export function installBranchRoutes(app) {
       if (list.some(x => (x.code || '').toUpperCase() === code)) code = code + (list.length + 1);
       let id = 'br-' + (slug(name).slice(0, 14) || 'branch');
       while (list.some(x => x.id === id)) id += Math.floor(Math.random() * 10);
-      await sql.query('INSERT INTO branches (id, name, code, address, phone, email, is_main, sort_order) VALUES ($1,$2,$3,$4,$5,$6,0,$7)', [id, name, code, clean(b.address, 500), clean(b.phone, 60), clean(b.email, 190), list.length]);
+      const kind = b.kind === 'shift' ? 'shift' : 'campus';
+      const st = validHM(b.startTime), en = validHM(b.endTime);
+      if (kind === 'shift' && st && en && en <= st) return res.status(400).json({ error: 'The shift must end after it starts.' });
+      await sql.query('INSERT INTO branches (id, name, code, address, phone, email, is_main, sort_order, kind, start_time, end_time) VALUES ($1,$2,$3,$4,$5,$6,0,$7,$8,$9,$10)', [id, name, code, clean(b.address, 500), clean(b.phone, 60), clean(b.email, 190), list.length, kind, st || null, en || null]);
       dropBranchCache();
       ctx.auditNote(req.authUser.name, req.authUser.role, 'POST', 'branches', id, 'added branch ' + name, null);
       res.status(201).json({ ok: true, id });
@@ -402,8 +439,12 @@ export function installBranchRoutes(app) {
       if (list.some(x => x.id !== cur.id && x.name.toLowerCase() === name.toLowerCase())) return res.status(409).json({ error: 'A branch with this name already exists.' });
       let code = (b.code === undefined ? cur.code : clean(b.code, 32).toUpperCase()) || cur.code;
       if (list.some(x => x.id !== cur.id && (x.code || '').toUpperCase() === code)) return res.status(409).json({ error: 'Another branch already uses this code.' });
-      await sql.query('UPDATE branches SET name=$1, code=$2, address=$3, phone=$4, email=$5 WHERE id=$6',
-        [name, code, b.address === undefined ? cur.address : clean(b.address, 500), b.phone === undefined ? cur.phone : clean(b.phone, 60), b.email === undefined ? cur.email : clean(b.email, 190), cur.id]);
+      const kind = b.kind === undefined ? cur.kind : (b.kind === 'shift' ? 'shift' : 'campus');
+      const st = b.startTime === undefined ? cur.startTime : validHM(b.startTime);
+      const en = b.endTime === undefined ? cur.endTime : validHM(b.endTime);
+      if (kind === 'shift' && st && en && en <= st) return res.status(400).json({ error: 'The shift must end after it starts.' });
+      await sql.query('UPDATE branches SET name=$1, code=$2, address=$3, phone=$4, email=$5, kind=$6, start_time=$7, end_time=$8 WHERE id=$9',
+        [name, code, b.address === undefined ? cur.address : clean(b.address, 500), b.phone === undefined ? cur.phone : clean(b.phone, 60), b.email === undefined ? cur.email : clean(b.email, 190), kind, st || null, en || null, cur.id]);
       dropBranchCache();
       ctx.auditNote(req.authUser.name, req.authUser.role, 'PUT', 'branches', cur.id, 'edited branch ' + name, null);
       res.json({ ok: true });
@@ -430,6 +471,27 @@ export function installBranchRoutes(app) {
       ctx.auditNote(req.authUser.name, req.authUser.role, 'DELETE', 'branches', cur.id, 'deleted branch ' + cur.name, null);
       res.json({ ok: true });
     } catch (e) { console.error('branch delete:', e); res.status(500).json({ error: 'Something went wrong on the server.' }); }
+  });
+
+  // One click for a double-shift school: the existing school becomes the Morning Shift and an empty Afternoon Shift is
+  // added. Nothing is moved: the Admin then moves the afternoon classes across with "Move students".
+  app.post('/api/branches/setup-shifts', async (req, res) => {
+    try {
+      const scope = await groupAdmin(req, res); if (!scope) return;
+      const list = await getBranches(true);
+      if (list.length >= 2) return res.status(409).json({ error: 'This school already has more than one branch.' });
+      const b = req.body || {};
+      const m = { s: validHM(b.morningStart) || '08:00', e: validHM(b.morningEnd) || '12:30' };
+      const a = { s: validHM(b.afternoonStart) || '12:45', e: validHM(b.afternoonEnd) || '17:15' };
+      if (m.e <= m.s || a.e <= a.s) return res.status(400).json({ error: 'Each shift must end after it starts.' });
+      if (a.s < m.e) return res.status(400).json({ error: 'The afternoon shift must start after the morning shift ends.' });
+      const main = list[0] || { id: 'main' };
+      await sql.query("UPDATE branches SET name = 'Morning Shift', code = 'MORNING', kind = 'shift', start_time = $1, end_time = $2 WHERE id = $3", [m.s, m.e, main.id]);
+      await sql.query("INSERT INTO branches (id, name, code, is_main, sort_order, kind, start_time, end_time) VALUES ('br-afternoon', 'Afternoon Shift', 'AFTERNOON', 0, 1, 'shift', $1, $2)", [a.s, a.e]);
+      dropBranchCache();
+      ctx.auditNote(req.authUser.name, req.authUser.role, 'POST', 'branches', 'br-afternoon', 'set up two shifts', null);
+      res.status(201).json({ ok: true });
+    } catch (e) { console.error('setup shifts:', e); res.status(500).json({ error: 'Something went wrong on the server.' }); }
   });
 
   // Move students (with everything that belongs to them: fees, attendance, marks) to another branch.
@@ -466,8 +528,9 @@ export function installBranchRoutes(app) {
       if (!authed(req, res)) return;
       const scope = await resolveScope(req);
       if (!scope.multi) return res.status(400).json({ error: 'There is only one branch.' });
-      if (!scope.groupLevel) return res.status(403).json({ error: 'Your account is tied to one branch.' });
+      if (!scope.groupLevel && !scope.switchable) return res.status(403).json({ error: scope.shiftMode ? 'Your account is tied to one shift.' : 'Your account is tied to one branch.' });
       const want = String((req.body && req.body.branchId) || '');
+      if (scope.switchable && want === 'all') return res.status(403).json({ error: 'Choose one shift.' });
       if (want !== 'all' && !scope.branches.some(b => b.id === want)) return res.status(400).json({ error: 'Unknown branch.' });
       const h = ctx.sessionHash(req);
       if (h) await sql.query('UPDATE sessions SET active_branch = $1 WHERE id = $2', [want, h]);
@@ -479,7 +542,7 @@ export function installBranchRoutes(app) {
 // What /api/me tells the browser about branches.
 export async function branchInfoForMe(req) {
   const scope = await resolveScope(req);
-  const list = scope.locked ? scope.branches.filter(b => b.id === scope.branchId) : scope.branches;
+  const list = scope.locked && !scope.switchable ? scope.branches.filter(b => b.id === scope.branchId) : scope.branches;
   const cur = scope.branches.find(b => b.id === scope.branchId);
-  return { multi: scope.multi, mainId: scope.mainId, branches: list, branchId: scope.branchId, branchName: scope.all ? 'All branches' : (cur ? cur.name : ''), all: scope.all, locked: scope.locked, groupLevel: scope.groupLevel || !scope.multi };
+  return { multi: scope.multi, shiftMode: scope.shiftMode, switchable: !!scope.switchable, mainId: scope.mainId, branches: list, branchId: scope.branchId, branchName: scope.all ? 'All branches' : (cur ? cur.name : ''), all: scope.all, locked: scope.locked, groupLevel: scope.groupLevel || !scope.multi };
 }

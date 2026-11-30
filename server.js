@@ -19,7 +19,7 @@ import zlib from 'zlib';
 import bcrypt from 'bcryptjs';
 import { sql, nextDocSeq, reserveDocSeqRange, insertNotificationEventIfNew, addColumnIfMissing, createIndexIfMissing, pingDb } from './db.js';
 import webpush from 'web-push';
-import { initBranches, ensureBranchSchema, installBranchRoutes, branchGuard, kvBranchRoute, kvBranchKeys, mergedKv, branchInfoForMe, resolveScope, canSeeStudent, inScopeRow, stampFromStudent } from './branches.js';
+import { initBranches, ensureBranchSchema, installBranchRoutes, branchGuard, kvBranchRoute, kvBranchKeys, mergedKv, branchInfoForMe, resolveScope, canSeeStudent, inScopeRow, stampFromStudent, getBranches, isShiftMode } from './branches.js';
 // Fleet reporting + support-login — see ../reporting-client/ for the
 // canonical copies and full wiring docs (also README.md, "Reporting
 // Client"). Both are opt-in and fail silent: with VENDOR_DASHBOARD_URL /
@@ -4665,8 +4665,18 @@ function attendanceDayReport(students, records) {
   const done = list.filter(c => c.marked > 0);
   return { classes: list, unmarked, markedClasses: done.length, total: done.reduce((a, c) => a + c.total, 0), present: done.reduce((a, c) => a + c.present, 0), absent: done.reduce((a, c) => a + c.absent, 0) };
 }
-function attendanceWatchStage(nowHHMM, cfg) {
-  if (nowHHMM >= '13:00') return null;
+const hmToMin = hm => { const [h, m] = String(hm).split(':').map(Number); return h * 60 + m; };
+const minToHM = n => { n = Math.max(0, Math.min(23 * 60 + 59, n)); return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); };
+// The three times are set for a school that starts at 09:00. A shift that starts at another time keeps the same gaps
+// after ITS start (08:00 shift: 08:15, 08:45, 09:00), and the watch stops when the shift ends.
+function attendanceWatchTimes(cfg, shift) {
+  if (!shift || !shift.startTime) return { nudge: cfg.nudge, escalate: cfg.escalate, summary: cfg.summary, cutoff: '13:00' };
+  const d = k => hmToMin(cfg[k]) - hmToMin('09:00');
+  const st = hmToMin(shift.startTime);
+  return { nudge: minToHM(st + d('nudge')), escalate: minToHM(st + d('escalate')), summary: minToHM(st + d('summary')), cutoff: shift.endTime || minToHM(st + 300) };
+}
+function attendanceWatchStage(nowHHMM, cfg, cutoff) {
+  if (nowHHMM >= (cutoff || '13:00')) return null;
   if (nowHHMM >= cfg.summary) return 'summary';
   if (nowHHMM >= cfg.escalate) return 'escalate';
   if (nowHHMM >= cfg.nudge) return 'nudge';
@@ -4677,42 +4687,52 @@ async function attendanceWatchTick() {
     const cfg = await readAttWatch(); if (!cfg.enabled) return;
     const day = todayInSchoolTz();
     const nowHHMM = new Date().toLocaleTimeString('en-GB', { timeZone: SCHOOL_TZ, hour: '2-digit', minute: '2-digit', hour12: false }).replace(/^24/, '00');
-    const stage = attendanceWatchStage(nowHHMM, cfg); if (!stage) return;
+    // One pass for an ordinary school. A double-shift school gets one pass per shift, each on its own clock.
+    const branches = await getBranches();
+    const shiftMode = isShiftMode(branches);
+    const mainId = (branches.find(b => b.isMain) || branches[0] || { id: 'main' }).id;
+    const passes = shiftMode ? branches.map(b => ({ id: b.id, name: b.name, startTime: b.startTime, endTime: b.endTime })) : [null];
+    const due = passes.map(sh => { const t = attendanceWatchTimes(cfg, sh); return { sh, t, stage: attendanceWatchStage(nowHHMM, t, t.cutoff) }; }).filter(x => x.stage);
+    if (!due.length) return;
     // working day? (the Attendance settings' working days, default Monday to Saturday) and not a holiday
     let wd = [1, 2, 3, 4, 5, 6];
     try { const r = await sql`SELECT working_days FROM attendance_settings WHERE id = 1`; if (r.length) { let v = r[0].working_days; if (typeof v === 'string') v = JSON.parse(v); if (Array.isArray(v) && v.length) wd = v.map(Number); } } catch (e) {}
     const dow = new Date(day + 'T12:00:00Z').getUTCDay();
     if (!wd.includes(dow)) return;
     const hol = await sql`SELECT id FROM holidays WHERE date = ${day} LIMIT 1`; if (hol.length) return;
-    const studs = await sql`SELECT id, class_name, section FROM students WHERE deleted_at IS NULL AND (status IS NULL OR status = '' OR LOWER(status) = 'active')`;
-    if (!studs.length) return;
+    const allStuds = await sql`SELECT id, class_name, section, branch_id FROM students WHERE deleted_at IS NULL AND (status IS NULL OR status = '' OR LOWER(status) = 'active')`;
+    if (!allStuds.length) return;
     const recs = await sql`SELECT student_id, status FROM attendance_records WHERE date = ${day}`;
-    const rep = attendanceDayReport(studs, recs);
     const staffRows = await sql`SELECT id, first_name, last_name, status, extra FROM staff`;
     const teacherOf = {};
     staffRows.forEach(st => { let ex = st.extra; if (typeof ex === 'string') { try { ex = JSON.parse(ex); } catch (e) { ex = {}; } } ex = ex || {};
       if (ex.classTeacherClass && ex.classTeacherSection && (!st.status || String(st.status).toLowerCase() === 'active')) teacherOf[ex.classTeacherClass + '|' + ex.classTeacherSection] = { name: `${st.first_name || ''} ${st.last_name || ''}`.trim(), uid: ex.linkedUserId || null }; });
     const label = c => `${c.className}-${c.section}`;
-    if (stage === 'nudge') {
-      for (const c of rep.unmarked) {
-        const t = teacherOf[c.className + '|' + c.section]; if (!t || !t.uid) continue;
-        if (!(await insertNotificationEventIfNew('u:' + t.uid, 'att_nudge', day + '|' + label(c)))) continue;
-        await sendPushToUser(t.uid, { title: 'Attendance not marked yet', body: `Please mark attendance for ${label(c)}. It takes a minute.`, tag: 'att-nudge', url: '/?view=attendance' });
+    for (const { sh, stage } of due) {
+      const studs = shiftMode ? allStuds.filter(s => (s.branch_id || mainId) === sh.id) : allStuds;
+      if (!studs.length) continue;
+      const rep = attendanceDayReport(studs, recs);
+      const tag = sh ? ` — ${sh.name}` : '';
+      const ek = k => sh ? k + '@' + sh.id : k; // events are remembered per shift
+      if (stage === 'nudge') {
+        for (const c of rep.unmarked) {
+          const t = teacherOf[c.className + '|' + c.section]; if (!t || !t.uid) continue;
+          if (!(await insertNotificationEventIfNew('u:' + t.uid, ek('att_nudge'), day + '|' + label(c)))) continue;
+          await sendPushToUser(t.uid, { title: 'Attendance not marked yet', body: `Please mark attendance for ${label(c)}. It takes a minute.`, tag: 'att-nudge', url: '/?view=attendance' });
+        }
+        continue;
       }
-      return;
-    }
-    if (stage === 'escalate' || stage === 'summary') {
-      if (stage === 'escalate' && rep.unmarked.length && await insertNotificationEventIfNew('office', 'att_escalate', day)) {
+      if (stage === 'escalate' && rep.unmarked.length && await insertNotificationEventIfNew('office', ek('att_escalate'), day)) {
         const bits = rep.unmarked.map(c => { const t = teacherOf[c.className + '|' + c.section]; return `${label(c)} (${t ? t.name : 'no class teacher set'})`; });
-        alertOffice({ title: `${rep.unmarked.length} class${rep.unmarked.length === 1 ? '' : 'es'} not marked yet`, body: (bits.join(', ') + (rep.markedClasses === 0 ? '. If today is a school holiday, add it under Holidays.' : '')).slice(0, 380), tag: 'att-escalate', url: '/?view=attendance' });
+        alertOffice({ title: `${rep.unmarked.length} class${rep.unmarked.length === 1 ? '' : 'es'} not marked yet${tag}`, body: (bits.join(', ') + (rep.markedClasses === 0 ? '. If today is a school holiday, add it under Holidays.' : '')).slice(0, 380), tag: 'att-escalate', url: '/?view=attendance' });
       }
       if (stage === 'summary') {
         const users = await sql`SELECT id FROM users WHERE role IN ('Admin', 'Principal') AND deleted_at IS NULL`;
         const pct = rep.total ? Math.round(rep.present * 100 / rep.total) : 0;
         const body = rep.markedClasses ? `${rep.present} of ${rep.total} present (${pct}%), ${rep.absent} absent.` + (rep.unmarked.length ? ` Not marked: ${rep.unmarked.map(label).join(', ')}.` : ' All classes marked.') : 'No class has marked attendance yet.';
         for (const u of users) {
-          if (!(await insertNotificationEventIfNew('u:' + u.id, 'att_summary', day))) continue;
-          await sendPushToUser(u.id, { title: 'Attendance summary', body: body.slice(0, 380), tag: 'att-summary', url: '/?view=attendance' });
+          if (!(await insertNotificationEventIfNew('u:' + u.id, ek('att_summary'), day))) continue;
+          await sendPushToUser(u.id, { title: 'Attendance summary' + tag, body: body.slice(0, 380), tag: 'att-summary' + (sh ? '-' + sh.id : ''), url: '/?view=attendance' });
         }
       }
     }
@@ -10325,7 +10345,7 @@ function validateAdmissionInquiry(body) {
 // This one route replaces the old api/[resource].js dynamic file — same
 // logic, just reading the resource name from Express's route parameter
 // (req.params.resource) instead of Vercel's automatic req.query.resource.
-initBranches({ MANAGEMENT_ROLES, PARENT_LOGIN_ROLES, auditNote, sessionHash: req => { const t = parseCookies(req).sid; return t ? hashSessionToken(t) : null; } });
+initBranches({ MANAGEMENT_ROLES, PARENT_LOGIN_ROLES, auditNote, schoolTz: SCHOOL_TZ, sessionHash: req => { const t = parseCookies(req).sid; return t ? hashSessionToken(t) : null; } });
 installBranchRoutes(app);
 app.all('/api/:resource', async (req, res) => {
   const { resource } = req.params;
