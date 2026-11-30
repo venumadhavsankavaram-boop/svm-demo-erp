@@ -365,6 +365,30 @@ export async function mergedKv(scope, key) {
   return out;
 }
 
+// ---- Launch setting: SCHOOL_SHIFTS ----
+// The Launch Wizard can tell a brand-new school it runs two shifts:  SCHOOL_SHIFTS=double:08:00-12:30,12:45-17:15
+// (morning start-end, afternoon start-end). "single" or no setting changes nothing. It only acts while the school is
+// still a plain single-branch school, so a restart never undoes or repeats anything.
+export function parseShiftSetting(v) {
+  const m = /^\s*double\s*(?::\s*([0-2]\d:[0-5]\d)\s*-\s*([0-2]\d:[0-5]\d)\s*,\s*([0-2]\d:[0-5]\d)\s*-\s*([0-2]\d:[0-5]\d))?\s*$/i.exec(String(v || ''));
+  if (!m) return null;
+  const t = { ms: validHM(m[1]) || '08:00', me: validHM(m[2]) || '12:30', as: validHM(m[3]) || '12:45', ae: validHM(m[4]) || '17:15' };
+  if (t.me <= t.ms || t.ae <= t.as || t.as < t.me) return null;
+  return t;
+}
+export async function applyShiftSettingFromEnv(value) {
+  const t = parseShiftSetting(value);
+  if (!t) { if (value && !/^\s*single\s*$/i.test(String(value))) console.error('SCHOOL_SHIFTS ignored (use single, or double:08:00-12:30,12:45-17:15): ' + value); return false; }
+  const list = await getBranches(true);
+  if (list.length !== 1 || list[0].kind === 'shift') return false;
+  await sql.query("UPDATE branches SET name = 'Morning Shift', code = 'MORNING', kind = 'shift', start_time = $1, end_time = $2 WHERE id = $3", [t.ms, t.me, list[0].id]);
+  const has = await sql.query("SELECT id FROM branches WHERE id = 'br-afternoon'");
+  if (!has.length) await sql.query("INSERT INTO branches (id, name, code, is_main, sort_order, kind, start_time, end_time) VALUES ('br-afternoon', 'Afternoon Shift', 'AFTERNOON', 0, 1, 'shift', $1, $2)", [t.as, t.ae]);
+  dropBranchCache();
+  console.log('Two shifts set up from SCHOOL_SHIFTS: Morning ' + t.ms + '-' + t.me + ', Afternoon ' + t.as + '-' + t.ae);
+  return true;
+}
+
 // ---- Routes ----
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
 const clean = (v, n) => String(v == null ? '' : v).trim().slice(0, n);
