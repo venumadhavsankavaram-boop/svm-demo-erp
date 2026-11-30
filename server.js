@@ -1247,6 +1247,8 @@ const PUBLIC_API_ROUTES = [
   { path: '/api/comms-messages', methods: ['GET'] },
   { path: '/api/website-gallery', methods: ['GET'] },
   { path: '/api/school-info', methods: ['GET'] },
+  // The school's chosen look (skin + pattern) must reach the sign-in page before anyone has signed in. Nothing private in it.
+  { path: '/api/ui-theme', methods: ['GET'] },
   { path: '/api/website-extras', methods: ['GET'] },
   // Called by the on-site biometric bridge (a machine, not a logged-in
   // person) — authenticated by its own BIOMETRIC_API_KEY header check
@@ -4294,6 +4296,30 @@ app.get('/api/payments/health', async (req, res) => {
     }
     return res.status(200).json(out);
   } catch (err) { console.error('payments health error:', err); return res.status(500).json({ error: 'Could not load the payment status.' }); }
+});
+// ---------- School look: one skin + one pattern, chosen by the Admin for everyone ----------
+const UI_SKINS = ['classic', 'slate', 'ivory', 'midnight', 'campus', 'royal', 'saffron', 'ocean', 'rose', 'contrast'];
+const UI_PATTERNS = ['none', 'dots', 'graph', 'diagonals', 'mesh', 'ripples', 'zigzag', 'lattice'];
+async function readUiTheme() {
+  try {
+    const r = await sql`SELECT value FROM kv_store WHERE \`key\` = 'ui-theme'`;
+    let v = r.length ? r[0].value : null; if (typeof v === 'string') v = JSON.parse(v);
+    return { skin: UI_SKINS.includes(v && v.skin) ? v.skin : 'classic', pattern: UI_PATTERNS.includes(v && v.pattern) ? v.pattern : 'none' };
+  } catch (e) { return { skin: 'classic', pattern: 'none' }; }
+}
+app.get('/api/ui-theme', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  return res.status(200).json(await readUiTheme());
+});
+app.put('/api/ui-theme', async (req, res) => {
+  try {
+    if (!req.authUser || req.authUser.role !== 'Admin' || req.authUser.id === 'vendor-support' || req.authUser.impersonatedBy) return res.status(403).json({ error: 'Only the Admin can change the school look.' });
+    const b = req.body || {};
+    if (!UI_SKINS.includes(b.skin) || !UI_PATTERNS.includes(b.pattern)) return res.status(400).json({ error: 'Unknown skin or pattern.' });
+    await sql`INSERT INTO kv_store (\`key\`, value) VALUES ('ui-theme', ${JSON.stringify({ skin: b.skin, pattern: b.pattern })}) ON DUPLICATE KEY UPDATE value = VALUES(value), updated_at = CURRENT_TIMESTAMP`;
+    auditNote(req.authUser.name, req.authUser.role, 'SETTING', 'ui-theme', null, 'school look set to ' + b.skin + ' + ' + b.pattern, clientIp(req));
+    return res.status(200).json({ ok: true, skin: b.skin, pattern: b.pattern });
+  } catch (err) { console.error('ui-theme error:', err); return res.status(500).json({ error: 'Could not save.' }); }
 });
 app.post('/api/payments/switch', async (req, res) => {
   try {
