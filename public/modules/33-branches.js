@@ -9,11 +9,15 @@
    With a single branch nothing here is visible, apart from the "Branches" entry in the account menu that lets the
    Admin add the second campus. */
 (function(){
-  var B = { loaded:false, multi:false, branches:[], branchId:null, all:false, locked:false, groupLevel:true, mainId:'main' };
+  var B = { loaded:false, multi:false, shiftMode:false, switchable:false, branches:[], branchId:null, all:false, locked:false, groupLevel:true, mainId:'main' };
   window.branchState = function(){ return B; };
 
   function esc(v){ return typeof escapeHtml === 'function' ? escapeHtml(v == null ? '' : String(v)) : String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
-  function toast(m){ if(typeof showToast === 'function') showToast(m); }
+  function toast(m){ if(typeof showToast === 'function') showToast(W(m)); }
+  // A double-shift school sees "Shift" where a campus school sees "Branch" (static screen text only, never school data).
+  function W(t){ return !B.shiftMode ? t : String(t).replace(/\bBranches\b/g, 'Shifts').replace(/\bbranches\b/g, 'shifts').replace(/\bBranch\b/g, 'Shift').replace(/\bbranch\b/g, 'shift').replace(/\bcampuses\b/g, 'shifts'); }
+  function hm12(v){ if(!/^\d\d:\d\d$/.test(v || '')) return ''; var h = +v.slice(0, 2), m = v.slice(3); return (h % 12 || 12) + ':' + m + ' ' + (h < 12 ? 'AM' : 'PM'); }
+  function timesOf(b){ return b && b.kind === 'shift' && b.startTime ? hm12(b.startTime) + (b.endTime ? ' – ' + hm12(b.endTime) : '') : ''; }
   function money(n){ return '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 }); }
   function nameOf(id){ var b = B.branches.find(function(x){ return x.id === id; }); return b ? b.name : ''; }
   window.branchNameOf = nameOf;
@@ -30,8 +34,8 @@
   window.branchTag = function(u){
     if(!B.multi || !u) return '';
     var mgmt = u.role === 'Admin' || u.role === 'Principal';
-    var t = u.branchId ? nameOf(u.branchId) : (mgmt ? 'All branches' : nameOf(B.mainId));
-    return t ? '<small class="br-tag">🏫 ' + esc(t) + '</small>' : '';
+    var t = u.branchId ? nameOf(u.branchId) : (mgmt ? (B.shiftMode ? 'Both shifts' : 'All branches') : (B.shiftMode ? 'Either shift' : nameOf(B.mainId)));
+    return t ? '<small class="br-tag">' + (B.shiftMode ? '🕐 ' : '🏫 ') + esc(t) + '</small>' : '';
   };
 
   var css = document.createElement('style');
@@ -65,8 +69,8 @@
       var r = await fetch('/api/branches');
       if(!r.ok) return;
       var j = await r.json();
-      B.loaded = true; B.multi = !!j.multi; B.branches = j.branches || []; B.mainId = j.mainId || 'main';
-      B.branchId = j.scope ? j.scope.branchId : null; B.all = !!(j.scope && j.scope.all); B.locked = !!(j.scope && j.scope.locked);
+      B.loaded = true; B.multi = !!j.multi; B.shiftMode = !!j.shiftMode; B.branches = j.branches || []; B.mainId = j.mainId || 'main';
+      B.branchId = j.scope ? j.scope.branchId : null; B.all = !!(j.scope && j.scope.all); B.locked = !!(j.scope && j.scope.locked); B.switchable = !!(j.scope && j.scope.switchable);
       B.groupLevel = !j.scope || j.scope.groupLevel !== false;
     }catch(e){}
   }
@@ -78,11 +82,12 @@
     if(!btn){
       btn = document.createElement('button');
       btn.type = 'button'; btn.id = 'brMenuBtn'; btn.setAttribute('role', 'menuitem'); btn.className = 'approvals-bell-btn';
-      btn.innerHTML = '<span class="approvals-bell-icon">🏫</span><span class="sb-btn-label">Branches</span>';
+      btn.innerHTML = '<span class="approvals-bell-icon">🏫</span><span class="sb-btn-label" id="brMenuLbl">Branches</span>';
       btn.onclick = function(){ if(typeof closeSbUserMenu === 'function') closeSbUserMenu(); openBranchManager(); };
       var acct = Array.prototype.find.call(menu.children, function(el){ return /myaccount/.test(el.getAttribute('onclick') || ''); });
       menu.insertBefore(btn, acct || menu.firstChild);
     }
+    var lb = document.getElementById('brMenuLbl'); if(lb) lb.textContent = B.shiftMode ? 'Shifts' : (B.multi ? 'Branches' : 'Branches & Shifts');
     btn.style.display = canManage() ? '' : 'none';
   }
 
@@ -93,17 +98,26 @@
     if(!B.multi){ if(bar) bar.remove(); return; }
     if(!bar){ bar = document.createElement('div'); bar.id = 'branchBar'; main.insertBefore(bar, main.firstChild); }
     var cur = nameOf(B.branchId);
-    if(B.locked){
+    if(B.switchable){
+      // Staff who work in either shift: the shift running now is chosen for them, they can change it.
+      var so = B.branches.map(function(b){ var t = timesOf(b); return '<option value="' + esc(b.id) + '"' + (b.id === B.branchId ? ' selected' : '') + '>' + esc(b.name) + (t ? ' (' + esc(t) + ')' : '') + '</option>'; }).join('');
       bar.className = 'br-bar';
-      bar.innerHTML = '<span class="br-ic">🏫</span><span>Branch: <b>' + esc(cur) + '</b></span><span class="br-note">' + ((window.currentUser || (typeof currentUser !== 'undefined' && currentUser) || {}).role === 'Parent' || (typeof currentUser !== 'undefined' && currentUser && currentUser.role === 'Student') ? 'Your school branch.' : 'You work in this branch only.') + '</span>';
+      bar.innerHTML = '<span class="br-ic">🕐</span><label for="brSel"><b>Shift</b></label><select id="brSel" aria-label="Choose shift">' + so + '</select><span class="br-note">You are working in this shift. Change it to see the other shift\'s classes.</span>';
+      document.getElementById('brSel').onchange = function(){ switchBranch(this.value); };
       return;
     }
-    var opts = B.branches.map(function(b){ return '<option value="' + esc(b.id) + '"' + (!B.all && b.id === B.branchId ? ' selected' : '') + '>' + esc(b.name) + '</option>'; }).join('') +
-      '<option value="all"' + (B.all ? ' selected' : '') + '>All branches (view only)</option>';
+    if(B.locked){
+      bar.className = 'br-bar';
+      var isFam = typeof currentUser !== 'undefined' && currentUser && (currentUser.role === 'Parent' || currentUser.role === 'Student');
+      bar.innerHTML = '<span class="br-ic">' + (B.shiftMode ? '🕐' : '🏫') + '</span><span>' + W('Branch') + ': <b>' + esc(cur) + '</b></span><span class="br-note">' + W(isFam ? 'Your school branch.' : 'You work in this branch only.') + '</span>';
+      return;
+    }
+    var opts = B.branches.map(function(b){ var t = timesOf(b); return '<option value="' + esc(b.id) + '"' + (!B.all && b.id === B.branchId ? ' selected' : '') + '>' + esc(b.name) + (t ? ' (' + esc(t) + ')' : '') + '</option>'; }).join('') +
+      '<option value="all"' + (B.all ? ' selected' : '') + '>' + (B.shiftMode ? 'Both shifts' : 'All branches') + ' (view only)</option>';
     bar.className = 'br-bar' + (B.all ? ' br-all' : '');
-    bar.innerHTML = '<span class="br-ic">🏫</span><label for="brSel"><b>Branch</b></label><select id="brSel" aria-label="Choose branch">' + opts + '</select>' +
-      (B.all ? '<span class="br-note">👁 Viewing every branch together. Records cannot be added or changed here — choose one branch to do that.</span>' : '') +
-      '<span class="br-sp"></span>' + (canManage() ? '<button type="button" class="br-btn" id="brManageBtn">Manage branches</button>' : '');
+    bar.innerHTML = '<span class="br-ic">' + (B.shiftMode ? '🕐' : '🏫') + '</span><label for="brSel"><b>' + W('Branch') + '</b></label><select id="brSel" aria-label="' + W('Choose branch') + '">' + opts + '</select>' +
+      (B.all ? '<span class="br-note">' + W('👁 Viewing every branch together. Records cannot be added or changed here — choose one branch to do that.') + '</span>' : '') +
+      '<span class="br-sp"></span>' + (canManage() ? '<button type="button" class="br-btn" id="brManageBtn">' + W('Manage branches') + '</button>' : '');
     document.getElementById('brSel').onchange = function(){ switchBranch(this.value); };
     var mb = document.getElementById('brManageBtn'); if(mb) mb.onclick = openBranchManager;
   }
@@ -158,22 +172,30 @@
     var body = document.getElementById('brBody');
     var rows = B.branches.map(function(b){
       var s = summary[b.id] || {};
-      var canDel = !b.isMain;
-      return '<tr><td><b>' + esc(b.name) + '</b>' + (b.isMain ? '<span class="br-pill">Main</span>' : '') + '<br><span class="br-note">' + esc(b.code || '') + (b.address ? ' · ' + esc(b.address) : '') + (b.phone ? ' · ' + esc(b.phone) : '') + '</span></td>' +
+      var canDel = !b.isMain && !(B.shiftMode && B.branches.length <= 2);
+      var tm = timesOf(b);
+      return '<tr><td><b>' + esc(b.name) + '</b>' + (b.isMain && !B.shiftMode ? '<span class="br-pill">Main</span>' : '') + '<br><span class="br-note">' + (tm ? '🕐 ' + esc(tm) + ' · ' : '') + esc(b.code || '') + (b.address ? ' · ' + esc(b.address) : '') + (b.phone ? ' · ' + esc(b.phone) : '') + '</span></td>' +
         '<td class="r">' + (s.students == null ? '—' : s.students) + '</td><td class="r">' + (s.collected == null ? '—' : money(s.collected)) + '</td><td class="r">' + (s.users == null ? '—' : s.users) + '</td>' +
         '<td><div class="br-row-actions"><button type="button" class="br-btn" onclick="brEdit(\'' + esc(b.id) + '\')">Edit</button>' + (canDel ? '<button type="button" class="br-btn danger" onclick="brDelete(\'' + esc(b.id) + '\')">Delete</button>' : '') + '</div></td></tr>';
     }).join('');
+    var setupCard = B.multi ? '' :
+      '<h3>Does your school run two shifts?</h3><div class="br-card"><p class="br-note" style="margin:0 0 10px">Many city schools teach a morning batch and an afternoon batch in the same building. One click turns this school into <b>Morning Shift</b> and <b>Afternoon Shift</b>. Each shift keeps its own students, attendance, timetable, fee collection and notices. The fee structure, staff, rooms, subjects and website are shared. Your classes stay in the Morning Shift until you move the afternoon classes across (below).</p>' +
+      '<div class="br-grid"><div><label>Morning shift starts</label><input type="time" id="shMs" value="08:00"></div><div><label>Morning shift ends</label><input type="time" id="shMe" value="12:30"></div>' +
+      '<div><label>Afternoon shift starts</label><input type="time" id="shAs" value="12:45"></div><div><label>Afternoon shift ends</label><input type="time" id="shAe" value="17:15"></div></div>' +
+      '<div style="margin-top:12px"><button type="button" class="br-btn primary" onclick="brSetupShifts()">Set up two shifts</button></div></div>';
+    var kindSel = '<div><label>Type</label><select id="brKind" onchange="brKindChanged()"><option value="campus"' + (B.shiftMode ? '' : ' selected') + '>Separate campus</option><option value="shift"' + (B.shiftMode ? ' selected' : '') + '>Shift (same building)</option></select></div>' +
+      '<div class="br-shifttime"><label>Shift starts</label><input type="time" id="brStart"></div><div class="br-shifttime"><label>Shift ends</label><input type="time" id="brEnd"></div>';
     body.innerHTML =
-      '<h2 style="margin:0 0 4px">Branches</h2><p class="modal-sub">One ERP, several campuses. Each branch keeps its own students, fees, attendance, marks, accounts, stock, timetable and so on. Fee types, exam types, subjects, staff and the website are shared by all branches.</p>' +
+      '<h2 style="margin:0 0 4px">' + (B.shiftMode ? 'Shifts' : (B.multi ? 'Branches' : 'Branches &amp; Shifts')) + '</h2><p class="modal-sub">' + (B.shiftMode ? 'One building, two batches. Each shift keeps its own students, fees collected, attendance, marks, accounts, stock, timetable and notices. Fee types, exam types, subjects, staff, rooms and the website are shared. Teachers can work in either shift; give a login a shift to lock it to that shift only.' : 'One ERP, several campuses. Each branch keeps its own students, fees, attendance, marks, accounts, stock, timetable and so on. Fee types, exam types, subjects, staff and the website are shared by all branches.') + '</p>' + setupCard +
       '<table class="br-table"><thead><tr><th>Branch</th><th class="r">Students</th><th class="r">Fees collected</th><th class="r">Logins</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
-      '<h3 id="brFormTitle">Add a branch</h3><div class="br-card"><input type="hidden" id="brEditId" value="">' +
-      '<div class="br-grid"><div><label>Branch name *</label><input id="brName" maxlength="120" placeholder="e.g. North Campus"></div>' +
+      '<h3 id="brFormTitle">' + W('Add a branch') + '</h3><div class="br-card"><input type="hidden" id="brEditId" value="">' +
+      '<div class="br-grid"><div><label>' + W('Branch name *') + '</label><input id="brName" maxlength="120" placeholder="' + (B.shiftMode ? 'e.g. Evening Shift' : 'e.g. North Campus') + '"></div>' + kindSel +
       '<div><label>Short code</label><input id="brCode" maxlength="12" placeholder="e.g. NORTH"></div>' +
       '<div><label>Phone</label><input id="brPhone" maxlength="40"></div>' +
       '<div><label>Email</label><input id="brEmail" maxlength="120"></div>' +
       '<div style="grid-column:1/-1"><label>Address</label><input id="brAddress" maxlength="300"></div></div>' +
-      '<div style="margin-top:12px;display:flex;gap:8px"><button type="button" class="br-btn primary" id="brSaveBtn" onclick="brSave()">Add branch</button><button type="button" class="br-btn" id="brCancelBtn" style="display:none" onclick="brEdit(null)">Cancel edit</button></div>' +
-      '<p class="br-note" style="margin:10px 0 0">After adding a branch, choose it in the top bar to add its students. Create a login for each branch under Users &amp; Roles and pick that branch on it — that person will then see only that branch.</p></div>' +
+      '<div style="margin-top:12px;display:flex;gap:8px"><button type="button" class="br-btn primary" id="brSaveBtn" onclick="brSave()">' + W('Add branch') + '</button><button type="button" class="br-btn" id="brCancelBtn" style="display:none" onclick="brEdit(null)">Cancel edit</button></div>' +
+      '<p class="br-note" style="margin:10px 0 0">' + (B.shiftMode ? 'After adding a shift, choose it in the top bar to add its students. A login with no shift chosen (teachers, office staff) can work in either shift. To make a Shift In-charge, create a Principal login under Users &amp; Roles and pick that shift on it: that person then sees only that shift. Tip: give the two shifts different section names (for example Morning A, B and Afternoon C, D) so class teachers and reminders never get mixed up.' : 'After adding a branch, choose it in the top bar to add its students. Create a login for each branch under Users &amp; Roles and pick that branch on it — that person will then see only that branch.') + '</p></div>' +
       moveHtml();
     wireMove();
   }
@@ -186,15 +208,35 @@
     document.getElementById('brPhone').value = b ? b.phone : '';
     document.getElementById('brEmail').value = b ? b.email : '';
     document.getElementById('brAddress').value = b ? b.address : '';
-    document.getElementById('brFormTitle').textContent = b ? 'Edit branch' : 'Add a branch';
-    document.getElementById('brSaveBtn').textContent = b ? 'Save changes' : 'Add branch';
+    document.getElementById('brKind').value = b ? (b.kind || 'campus') : (B.shiftMode ? 'shift' : 'campus');
+    document.getElementById('brStart').value = b ? (b.startTime || '') : '';
+    document.getElementById('brEnd').value = b ? (b.endTime || '') : '';
+    brKindChanged();
+    document.getElementById('brFormTitle').textContent = W(b ? 'Edit branch' : 'Add a branch');
+    document.getElementById('brSaveBtn').textContent = b ? 'Save changes' : W('Add branch');
     document.getElementById('brCancelBtn').style.display = b ? '' : 'none';
     if(b) document.getElementById('brFormTitle').scrollIntoView({ block: 'nearest' });
   };
+  window.brKindChanged = function(){
+    var k = document.getElementById('brKind'); var on = k && k.value === 'shift';
+    Array.prototype.forEach.call(document.querySelectorAll('.br-shifttime'), function(e){ e.style.display = on ? '' : 'none'; });
+  };
+  window.brSetupShifts = async function(){
+    var v = function(id){ return document.getElementById(id).value; };
+    var ok = typeof showConfirmDialog === 'function' ? await showConfirmDialog('Turn this school into a Morning Shift and an Afternoon Shift? Nothing is deleted. All your current students stay in the Morning Shift until you move the afternoon classes.', { title: 'Set up two shifts', okText: 'Set up' }) : true;
+    if(!ok) return;
+    try{
+      var r = await fetch('/api/branches/setup-shifts', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ morningStart: v('shMs'), morningEnd: v('shMe'), afternoonStart: v('shAs'), afternoonEnd: v('shAe') }) });
+      var j = await r.json().catch(function(){ return {}; });
+      if(!r.ok){ toast(j.error || 'Could not set up the shifts.'); return; }
+      location.reload();
+    }catch(e){ toast('Could not set up the shifts.'); }
+  };
   window.brSave = async function(){
     var id = document.getElementById('brEditId').value;
-    var data = { name: document.getElementById('brName').value.trim(), code: document.getElementById('brCode').value.trim(), phone: document.getElementById('brPhone').value.trim(), email: document.getElementById('brEmail').value.trim(), address: document.getElementById('brAddress').value.trim() };
+    var data = { name: document.getElementById('brName').value.trim(), code: document.getElementById('brCode').value.trim(), phone: document.getElementById('brPhone').value.trim(), email: document.getElementById('brEmail').value.trim(), address: document.getElementById('brAddress').value.trim(), kind: document.getElementById('brKind').value, startTime: document.getElementById('brStart').value, endTime: document.getElementById('brEnd').value };
     if(!data.name){ toast('Give the branch a name.'); return; }
+    if(data.kind === 'shift' && data.startTime && data.endTime && data.endTime <= data.startTime){ toast('The shift must end after it starts.'); return; }
     var wasSingle = !B.multi;
     try{
       var r = await fetch(id ? '/api/branches/' + encodeURIComponent(id) : '/api/branches', { method: id ? 'PUT' : 'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(data) });
@@ -248,9 +290,9 @@
     var rows = shown.map(function(s){
       return '<label><input type="checkbox" data-mv="' + esc(s.id) + '"' + (mv.picked.has(s.id) ? ' checked' : '') + '> <span>' + esc((s.firstName || '') + ' ' + (s.lastName || '')) + '</span><span class="br-note">' + esc(s.className || '') + (s.section ? '-' + esc(s.section) : '') + ' · ' + esc(s.admissionNo || '') + '</span></label>';
     }).join('') || '<p class="br-note" style="padding:10px">No students match.</p>';
-    return '<h3>Move students between branches</h3><div class="br-card">' +
-      '<p class="br-note" style="margin:0 0 10px">Moves the student together with their fee receipts, discounts, extra fees, attendance and marks. Useful when you first split an existing school into branches.' + (fromLocked ? '' : '') + '</p>' +
-      '<div class="br-grid"><div><label>From branch</label><select id="mvFrom"' + (fromLocked ? ' disabled' : '') + '>' + fromOpts + '</select></div>' +
+    return '<h3>' + W('Move students between branches') + '</h3><div class="br-card">' +
+      '<p class="br-note" style="margin:0 0 10px">Moves the student together with their fee receipts, discounts, extra fees, attendance and marks. ' + (B.shiftMode ? 'To fill the Afternoon Shift: choose From = Morning Shift, pick the class (and section), tick Select all matching, choose Move to = Afternoon Shift.' : 'Useful when you first split an existing school into branches.') + '</p>' +
+      '<div class="br-grid"><div><label>' + W('From branch') + '</label><select id="mvFrom"' + (fromLocked ? ' disabled' : '') + '>' + fromOpts + '</select></div>' +
       '<div><label>Class</label><select id="mvCls"><option value="">All classes</option>' + classes.map(function(c){ return '<option' + (c === mv.cls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>Section</label><select id="mvSec"><option value="">All sections</option>' + secs.map(function(c){ return '<option' + (c === mv.sec ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select></div>' +
       '<div><label>Search</label><input id="mvQ" placeholder="Name or admission no." value="' + esc(mv.q) + '"></div></div>' +
@@ -289,7 +331,7 @@
     var f = document.getElementById('uBranchField'), s = document.getElementById('uBranch');
     if(!f || !s) return;
     if(!B.multi || !B.groupLevel || B.locked){ f.style.display = 'none'; return; }
-    s.innerHTML = '<option value="">All branches (Admin / Principal only)</option>' + B.branches.map(function(b){ return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>'; }).join('');
+    s.innerHTML = '<option value="">' + (B.shiftMode ? 'Either shift (teachers, office) / both shifts (Admin, Principal)' : 'All branches (Admin / Principal only)') + '</option>' + B.branches.map(function(b){ return '<option value="' + esc(b.id) + '">' + esc(b.name) + '</option>'; }).join('');
     var want = u ? (u.branchId || '') : (B.all ? B.mainId : (B.branchId || B.mainId));
     s.value = want;
     f.style.display = 'block';
@@ -305,7 +347,7 @@
   // never changed: the Setup > School Profile screen and every save always use the real profile.
   var RAWSCHOOL = 0;
   function activeBranch(){
-    if(RAWSCHOOL || !B.multi || B.all || !B.branchId || B.branchId === B.mainId) return null;
+    if(RAWSCHOOL || !B.multi || B.shiftMode || B.all || !B.branchId || B.branchId === B.mainId) return null; // shifts print the school's own name
     return B.branches.find(function(x){ return x.id === B.branchId; }) || null;
   }
   function wrapSchoolInfo(){
@@ -353,7 +395,7 @@
   // "All branches" / "Branch: North Campus" for the heading of reports. '' for a single-branch school.
   window.branchScopeText = function(){
     if(!B.multi) return '';
-    return B.all ? 'All branches' : ('Branch: ' + (nameOf(B.branchId) || ''));
+    return B.all ? (B.shiftMode ? 'Both shifts' : 'All branches') : ((B.shiftMode ? 'Shift: ' : 'Branch: ') + (nameOf(B.branchId) || ''));
   };
 
   // Run once the app has loaded for the signed-in user.
