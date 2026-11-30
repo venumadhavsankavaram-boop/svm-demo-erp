@@ -19,7 +19,7 @@ import zlib from 'zlib';
 import bcrypt from 'bcryptjs';
 import { sql, nextDocSeq, reserveDocSeqRange, insertNotificationEventIfNew, addColumnIfMissing, createIndexIfMissing, pingDb } from './db.js';
 import webpush from 'web-push';
-import { initBranches, ensureBranchSchema, installBranchRoutes, branchGuard, kvBranchRoute, kvBranchKeys, mergedKv, branchInfoForMe, resolveScope, canSeeStudent, inScopeRow, stampFromStudent, getBranches, isShiftMode } from './branches.js';
+import { initBranches, ensureBranchSchema, installBranchRoutes, branchGuard, kvBranchRoute, kvBranchKeys, mergedKv, branchInfoForMe, resolveScope, canSeeStudent, inScopeRow, stampFromStudent, getBranches, isShiftMode, applyShiftSettingFromEnv } from './branches.js';
 // Fleet reporting + support-login — see ../reporting-client/ for the
 // canonical copies and full wiring docs (also README.md, "Reporting
 // Client"). Both are opt-in and fail silent: with VENDOR_DASHBOARD_URL /
@@ -1106,6 +1106,7 @@ async function initDb() {
   console.log('Connecting to database and ensuring schema...');
   await ensureSchema();
   try { await ensureBranchSchema(); } catch (e) { console.error('Branch schema not ready:', e.message); }
+  try { await applyShiftSettingFromEnv(process.env.SCHOOL_SHIFTS); } catch (e) { console.error('Shift setup from SCHOOL_SHIFTS failed:', e.message); }
   try { await ensureDraftKeyTable(); } catch (e) { console.error('doc_draft_keys not created at startup (will retry on first use):', e.message); }
   // Tables that are otherwise created on first use: create them now so a brand-new database (e.g. after a crash)
   // has every table, and a backup restore can fill them.
