@@ -29,11 +29,14 @@
   const toast = m => { if(typeof showToast === 'function') showToast(m); };
 
   /* ---------- pure logic (also used by the tests) ---------- */
-  function newData(){ return { units: [], activities: [], awards: [], ids: {}, levels: DEFAULT_LEVELS.slice() }; }
+  function newData(){ return { enabled: false, units: [], activities: [], awards: [], ids: {}, levels: DEFAULT_LEVELS.slice() }; }
   function normalise(d){
     d = (d && typeof d === 'object') ? d : {};
+    const units = Array.isArray(d.units) ? d.units : [];
     return {
-      units: Array.isArray(d.units) ? d.units : [], activities: Array.isArray(d.activities) ? d.activities : [],
+      /* Not every school has Scouts & Guides. Off for a new school; a school that already has units keeps it on until the Admin switches it off. */
+      enabled: typeof d.enabled === 'boolean' ? d.enabled : units.length > 0,
+      units: units, activities: Array.isArray(d.activities) ? d.activities : [],
       awards: Array.isArray(d.awards) ? d.awards : [],
       ids: (d.ids && typeof d.ids === 'object' && !Array.isArray(d.ids)) ? d.ids : {},
       levels: (Array.isArray(d.levels) && d.levels.length) ? d.levels.filter(x => String(x || '').trim()) : DEFAULT_LEVELS.slice()
@@ -70,7 +73,7 @@
   }
   function unitOfStudent(data, studentId){ return data.units.find(u => (u.members || []).indexOf(studentId) >= 0) || null; }
     const bsgIdOf = (data, studentId) => String((data.ids || {})[studentId] || '').trim();
-  window.SG = { bsgIdOf, isManager, newData, normalise, canEditUnit, unitActivities, attendanceOf, awardsOf, addMembers, removeMember, unitOfStudent, DEFAULT_LEVELS, KINDS };
+  window.SG = { isOn: data => !!(data && data.enabled), bsgIdOf, isManager, newData, normalise, canEditUnit, unitActivities, attendanceOf, awardsOf, addMembers, removeMember, unitOfStudent, DEFAULT_LEVELS, KINDS };
 
   /* ---------- who am I ---------- */
   const role = () => (typeof currentUser !== 'undefined' && currentUser) ? currentUser.role : '';
@@ -133,6 +136,7 @@
     const body = $('sgBody'); if(!body || !D) return;
     document.querySelectorAll('#sgTabs .mf-tab').forEach(b => b.classList.toggle('active', b.getAttribute('data-t') === tab));
     if(!isMgr() && !myUnits().length && tab !== 'units') tab = 'units';
+    if(!D.enabled){ body.innerHTML = offHtml(); return; }
     body.innerHTML = tab === 'units' ? unitsHtml() : tab === 'activities' ? activitiesHtml() : tab === 'badges' ? badgesHtml() : reportsHtml();
   }
   const kpi = (l, v, n) => (typeof sfKpi === 'function') ? sfKpi(l, v, 'plain', n) : `<div class="sg-card"><b>${v}</b> ${l}</div>`;
@@ -144,7 +148,8 @@
   function unitsHtml(){
     const list = visibleUnits();
     const total = new Set(D.units.reduce((a, u) => a.concat(u.members || []), [])).size;
-    let h = `<section class="sf-kpis">${kpi('Units', D.units.length, 'Scouts, Guides and more')}${kpi('Members', total, 'students enrolled')}${kpi('Activities', D.activities.length, 'meetings and events logged')}${kpi('Badges awarded', D.awards.length, 'all units')}</section>`;
+    let h = '';
+    h += `<section class="sf-kpis">${kpi('Units', D.units.length, 'Scouts, Guides and more')}${kpi('Members', total, 'students enrolled')}${kpi('Activities', D.activities.length, 'meetings and events logged')}${kpi('Badges awarded', D.awards.length, 'all units')}</section>`;
     if(isMgr()){
       const staffOpts = '<option value="">— choose a teacher —</option>' + staffs().filter(live).map(s => `<option value="${esc(s.id)}">${esc(((s.firstName || '') + ' ' + (s.lastName || '')).trim() || s.name || s.id)}</option>`).join('');
       h += `<div class="sg-card"><h3>Create a unit</h3><p class="sg-sub">For example a Scouts unit for boys and a Guides unit for girls. The leader is usually a teacher; only the leader (and Admin / Principal) can change that unit.</p>
@@ -155,13 +160,15 @@
     }
     if(!list.length){
       h += `<div class="sg-empty">${isMgr() ? 'No units yet. Create the first unit above.' : 'You are not the leader of any unit yet. Ask the Admin to assign you as a unit leader.'}</div>`;
-      return h;
+      return h + offCard();
     }
     h += `<div class="sg-card"><h3>Units</h3><p class="sg-sub">Click a unit to manage its members.</p><div class="sg-units">${list.map(u => `<div class="sg-unit ${u.id === selUnit ? 'on' : ''}" onclick="sgPick('${esc(u.id)}')"><span class="sg-pill">${esc(u.kind)}</span><b>${esc(u.name)}</b><small>Leader: ${esc(leaderName(u) || 'not assigned')}</small><small>${(u.members || []).length} member${(u.members || []).length === 1 ? '' : 's'}</small></div>`).join('')}</div></div>`;
     const u = list.find(x => x.id === selUnit);
     if(u) h += memberPanel(u);
-    return h;
+    return h + offCard();
   }
+  const offCard = () => role() === 'Admin' ? `<div class="sg-card"><h3>Switch off Scouts &amp; Guides</h3><p class="sg-sub">Only for a school that does not run Scouts &amp; Guides. It hides the menu item and the website card. Saved units and records are kept.</p><div class="sg-actions">${btn('soft', 'Switch off', "sgConfirmOff()")}</div></div>` : '';
+  window.sgConfirmOff = () => { if(window.confirm('Switch off Scouts & Guides for this school? Saved records are kept.')) window.sgSetEnabled(false); };
   function memberPanel(u){
     const members = (u.members || []).map(id => stList().find(s => s.id === id) || { id: id, firstName: '(removed student)' });
     members.sort((a, b) => stName(a).localeCompare(stName(b)));
@@ -360,6 +367,26 @@
     if(!lines.length){ toast('Type at least one badge or level.'); return; }
     D.levels = lines; if(await save('List saved')) render();
   };
+
+  /* ---------- on / off switch (the school decides whether it has Scouts & Guides at all) ---------- */
+  window.sgRefreshNav = async function(){
+    const b = $('navScouts'); if(!b) return;
+    await load();
+    b.style.display = (D.enabled || role() === 'Admin') ? 'flex' : 'none';
+  };
+  window.sgSetEnabled = async v => {
+    if(role() !== 'Admin') return;
+    D.enabled = !!v;
+    if(await save(v ? 'Scouts & Guides switched on' : 'Scouts & Guides switched off')){
+      const b = $('navScouts'); if(b) b.style.display = 'flex';
+      render();
+    }
+  };
+  function offHtml(){
+    return role() === 'Admin'
+      ? `<div class="sg-card"><h3>Scouts &amp; Guides is switched off</h3><p class="sg-sub">Not every school has Scouts &amp; Guides, so it stays hidden until you switch it on. While it is off, the menu item, the website card and everything for staff are hidden. Nothing already saved is deleted.</p><div class="sg-actions">${btn('primary', 'Switch on Scouts & Guides', 'sgSetEnabled(true)')}</div></div>`
+      : '<div class="sg-empty">Scouts &amp; Guides is not available for this school.</div>';
+  }
 
   /* ---------- open the screen ---------- */
   async function open(){

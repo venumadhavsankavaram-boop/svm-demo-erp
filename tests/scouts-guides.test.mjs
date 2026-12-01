@@ -95,4 +95,12 @@ test('normalise keeps BSG ids and bsgIdOf trims them', () => {
   assert.equal(JSON.stringify(SG.newData().ids), '{}');
 });
 
+console.log('On / off switch');
+test('a new school has Scouts & Guides off; a school with units keeps it on; an explicit choice wins', () => {
+  assert.equal(SG.isOn(SG.normalise({})), false);
+  assert.equal(SG.isOn(SG.normalise({ units: [{ id: 'u1' }] })), true);
+  assert.equal(SG.isOn(SG.normalise({ units: [{ id: 'u1' }], enabled: false })), false);
+  assert.equal(SG.isOn(SG.normalise({ enabled: true })), true);
+  assert.equal(SG.isOn(SG.newData()), false);
+});
 done('scouts-guides');

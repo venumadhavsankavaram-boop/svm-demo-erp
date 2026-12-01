@@ -973,7 +973,7 @@ const CUSTOM_ROLES_KEY = "custom-roles";
     document.getElementById('navTransport').style.display = (allowed.includes('transport') && isModuleEnabledByPlan('transport')) ? 'flex' : 'none';
     document.getElementById('navLibrary').style.display = (allowed.includes('library') && isModuleEnabledByPlan('library')) ? 'flex' : 'none';
     document.getElementById('navHostel').style.display = allowed.includes('hostel') ? 'flex' : 'none';
-    { const b = document.getElementById('navScouts'); if(b) b.style.display = allowed.includes('scouts') ? 'flex' : 'none'; }
+    { const b = document.getElementById('navScouts'); if(b) b.style.display = 'none'; if(allowed.includes('scouts') && window.sgRefreshNav) window.sgRefreshNav(); }  /* shown only when the school has switched Scouts & Guides on (Admin always sees it, to switch it on) */
     document.getElementById('navAccounting').style.display = allowed.includes('accounting') ? 'flex' : 'none';
     document.getElementById('navAnnouncements').style.display = allowed.includes('announcements') ? 'flex' : 'none';
     document.getElementById('navInbox').style.display = (allowed.includes('inbox') && isModuleEnabledByPlan('inbox')) ? 'flex' : 'none';
