@@ -85,4 +85,14 @@ test('saved data is guarded by the scouts permission on the server', () => asser
 test('switchView and the permission list know the screen', () => {
   assert.match(rd('public/modules/03-view-switching.js'), /initScoutsView/); assert.match(rd('public/modules/02-roles-permissions.js'), /key:'scouts'/); assert.match(rd('public/modules/00-core-ui-shell.js'), /scouts:'facilities'/);
 });
+
+console.log('BSG IDs');
+test('normalise keeps BSG ids and bsgIdOf trims them', () => {
+  const d = SG.normalise({ ids: { s1: '  AP-123  ' } });
+  assert.equal(SG.bsgIdOf(d, 's1'), 'AP-123');
+  assert.equal(SG.bsgIdOf(d, 's2'), '');
+  assert.equal(JSON.stringify(SG.normalise({ ids: [1, 2] }).ids), '{}');
+  assert.equal(JSON.stringify(SG.newData().ids), '{}');
+});
+
 done('scouts-guides');

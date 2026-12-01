@@ -29,12 +29,13 @@
   const toast = m => { if(typeof showToast === 'function') showToast(m); };
 
   /* ---------- pure logic (also used by the tests) ---------- */
-  function newData(){ return { units: [], activities: [], awards: [], levels: DEFAULT_LEVELS.slice() }; }
+  function newData(){ return { units: [], activities: [], awards: [], ids: {}, levels: DEFAULT_LEVELS.slice() }; }
   function normalise(d){
     d = (d && typeof d === 'object') ? d : {};
     return {
       units: Array.isArray(d.units) ? d.units : [], activities: Array.isArray(d.activities) ? d.activities : [],
       awards: Array.isArray(d.awards) ? d.awards : [],
+      ids: (d.ids && typeof d.ids === 'object' && !Array.isArray(d.ids)) ? d.ids : {},
       levels: (Array.isArray(d.levels) && d.levels.length) ? d.levels.filter(x => String(x || '').trim()) : DEFAULT_LEVELS.slice()
     };
   }
@@ -68,7 +69,8 @@
     const u = data.units.find(x => x.id === unitId); if(u) u.members = (u.members || []).filter(m => m !== studentId);
   }
   function unitOfStudent(data, studentId){ return data.units.find(u => (u.members || []).indexOf(studentId) >= 0) || null; }
-  window.SG = { isManager, newData, normalise, canEditUnit, unitActivities, attendanceOf, awardsOf, addMembers, removeMember, unitOfStudent, DEFAULT_LEVELS, KINDS };
+    const bsgIdOf = (data, studentId) => String((data.ids || {})[studentId] || '').trim();
+  window.SG = { bsgIdOf, isManager, newData, normalise, canEditUnit, unitActivities, attendanceOf, awardsOf, addMembers, removeMember, unitOfStudent, DEFAULT_LEVELS, KINDS };
 
   /* ---------- who am I ---------- */
   const role = () => (typeof currentUser !== 'undefined' && currentUser) ? currentUser.role : '';
@@ -170,11 +172,14 @@
       const staffOpts = '<option value="">— not assigned —</option>' + staffs().map(s => `<option value="${esc(s.id)}" ${s.id === u.leaderStaffId ? 'selected' : ''}>${esc(((s.firstName || '') + ' ' + (s.lastName || '')).trim() || s.name || s.id)}</option>`).join('');
       h += `<div class="sg-row"><div class="f-field"><label>Unit name</label><input class="input" value="${esc(u.name)}" onchange="sgRenameUnit('${esc(u.id)}',this.value)"></div>
         <div class="f-field"><label>Leader</label><select class="input" onchange="sgSetLeader('${esc(u.id)}',this.value)">${staffOpts}</select></div>
+        <div class="f-field"><label>BSG registration no. (unit)</label><input class="input" value="${esc(u.regNo || '')}" placeholder="Number given by Bharat Scouts &amp; Guides" onchange="sgSetUnitField('${esc(u.id)}','regNo',this.value)"></div>
+        <div class="f-field"><label>District association</label><input class="input" value="${esc(u.assoc || '')}" placeholder="e.g. District Association name" onchange="sgSetUnitField('${esc(u.id)}','assoc',this.value)"></div>
+        <div class="f-field"><label>Registered in (year)</label><input class="input" value="${esc(u.regYear || '')}" placeholder="e.g. 2019" onchange="sgSetUnitField('${esc(u.id)}','regYear',this.value)"></div>
         <div>${canDeleteUnit() ? btn('soft', 'Delete unit', "sgDeleteUnit('" + esc(u.id) + "')") : ''}</div></div>`;
     }
-    h += members.length ? `<div class="sg-table-wrap"><table class="sg-table"><thead><tr><th>Name</th><th>Class</th><th>Attendance</th><th>Badges</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${members.map(s => {
+    h += members.length ? `<div class="sg-table-wrap"><table class="sg-table"><thead><tr><th>Name</th><th>Class</th><th>BSG ID</th><th>Attendance</th><th>Badges</th>${ed ? '<th></th>' : ''}</tr></thead><tbody>${members.map(s => {
       const a = attendanceOf(D, u.id, s.id), aw = awardsOf(D, s.id);
-      return `<tr><td>${esc(stName(s))}</td><td>${esc((s.className || '') + (s.section ? ' ' + s.section : ''))}</td><td>${a.total ? a.present + ' / ' + a.total + ' (' + a.pct + '%)' : '—'}</td><td>${aw.length ? aw.map(x => `<span class="sg-tag">${esc(x.level)}</span>`).join('') : '—'}</td>${ed ? `<td><button type="button" class="btn btn-ghost" onclick="sgRemoveMember('${esc(u.id)}','${esc(s.id)}')">Remove</button></td>` : ''}</tr>`;
+      return `<tr><td>${esc(stName(s))}</td><td>${esc((s.className || '') + (s.section ? ' ' + s.section : ''))}</td><td>${ed ? `<input class="input" style="min-width:130px" value="${esc(bsgIdOf(D, s.id))}" placeholder="BSG ID" onchange="sgSetBsgId('${esc(s.id)}',this.value)">` : (esc(bsgIdOf(D, s.id)) || '—')}</td><td>${a.total ? a.present + ' / ' + a.total + ' (' + a.pct + '%)' : '—'}</td><td>${aw.length ? aw.map(x => `<span class="sg-tag">${esc(x.level)}</span>`).join('') : '—'}</td>${ed ? `<td><button type="button" class="btn btn-ghost" onclick="sgRemoveMember('${esc(u.id)}','${esc(s.id)}')">Remove</button></td>` : ''}</tr>`;
     }).join('')}</tbody></table></div>` : '<div class="sg-empty">No members yet.</div>';
     if(ed){
       h += `<h3 style="margin-top:18px;">Add students</h3><p class="sg-sub">A student can be in one unit only. Adding a student here moves them out of any other unit.</p>
@@ -267,10 +272,10 @@
     const u = D.units.find(x => x.id === unitId); if(!u) return;
     const members = (u.members || []).map(id => stList().find(s => s.id === id)).filter(Boolean).sort((a, b) => stName(a).localeCompare(stName(b)));
     const acts = unitActivities(D, u.id).slice().reverse();
-    const rows = members.map((s, i) => { const a = attendanceOf(D, u.id, s.id); return `<tr><td>${i + 1}</td><td>${esc(stName(s))}</td><td>${esc((s.className || '') + (s.section ? ' ' + s.section : ''))}</td><td>${a.total ? a.present + ' / ' + a.total + ' (' + a.pct + '%)' : '—'}</td><td>${awardsOf(D, s.id).map(x => esc(x.level)).join(', ') || '—'}</td></tr>`; }).join('');
+    const rows = members.map((s, i) => { const a = attendanceOf(D, u.id, s.id); return `<tr><td>${i + 1}</td><td>${esc(stName(s))}</td><td>${esc((s.className || '') + (s.section ? ' ' + s.section : ''))}</td><td>${esc(bsgIdOf(D, s.id) || '—')}</td><td>${a.total ? a.present + ' / ' + a.total + ' (' + a.pct + '%)' : '—'}</td><td>${awardsOf(D, s.id).map(x => esc(x.level)).join(', ') || '—'}</td></tr>`; }).join('');
     const arows = acts.map(a => `<tr><td>${esc(fmtDate(a.date))}</td><td>${esc(a.title)}</td><td>${esc(a.place || '')}</td><td>${(a.present || []).length} / ${members.length}</td></tr>`).join('');
-    printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(u.name)} report</title><style>${PCSS}</style></head><body><div class="page"><h1>${esc(schoolName())}</h1><h2>${esc(u.kind)} unit report — ${esc(u.name)} · Leader: ${esc(leaderName(u) || '—')} · Printed ${esc(fmtDate(today()))}</h2>
-      <table><thead><tr><th>#</th><th>Name</th><th>Class</th><th>Attendance</th><th>Badges</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No members</td></tr>'}</tbody></table>
+    printHtml(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(u.name)} report</title><style>${PCSS}</style></head><body><div class="page"><h1>${esc(schoolName())}</h1><h2>${esc(u.kind)} unit report — ${esc(u.name)} · Leader: ${esc(leaderName(u) || '—')}${u.regNo ? ' · BSG Reg. No. ' + esc(u.regNo) : ''} · Printed ${esc(fmtDate(today()))}</h2>
+      <table><thead><tr><th>#</th><th>Name</th><th>Class</th><th>BSG ID</th><th>Attendance</th><th>Badges</th></tr></thead><tbody>${rows || '<tr><td colspan="6">No members</td></tr>'}</tbody></table>
       <h2 style="margin-top:8mm">Activities</h2><table><thead><tr><th>Date</th><th>Title</th><th>Place</th><th>Present</th></tr></thead><tbody>${arows || '<tr><td colspan="4">No activities logged</td></tr>'}</tbody></table></div></body></html>`);
   };
   window.sgPrintCerts = function(unitId, studentId){
@@ -279,7 +284,7 @@
     const pages = ids.map(id => stList().find(s => s.id === id)).filter(Boolean).sort((a, b) => stName(a).localeCompare(stName(b))).map(s => {
       const a = attendanceOf(D, u.id, s.id), aw = awardsOf(D, s.id);
       return `<div class="cert"><div class="sch">${esc(schoolName())}</div><h1>Certificate of Participation</h1><p>This is to certify that</p><div class="nm">${esc(stName(s))}</div>
-        <p>of ${esc((s.className || '') + (s.section ? ' ' + s.section : ''))} has taken part in the activities of the<br><b>${esc(u.name)} (${esc(u.kind)})</b>${a.total ? ` and attended ${a.present} of ${a.total} meetings and activities` : ''}.</p>
+        <p>of ${esc((s.className || '') + (s.section ? ' ' + s.section : ''))} has taken part in the activities of the<br><b>${esc(u.name)} (${esc(u.kind)})</b>${u.regNo ? '<br>Bharat Scouts &amp; Guides, Reg. No. ' + esc(u.regNo) : ''}${bsgIdOf(D, s.id) ? '<br>Member BSG ID: ' + esc(bsgIdOf(D, s.id)) : ''}${a.total ? ` and attended ${a.present} of ${a.total} meetings and activities` : ''}.</p>
         ${aw.length ? `<p>Badges and levels earned: <b>${aw.map(x => esc(x.level)).join(', ')}</b></p>` : ''}
         <div class="sig"><span>Unit Leader</span><span>Principal</span></div><p style="font-size:9pt;color:#777;margin-top:8mm">Date: ${esc(fmtDate(today()))}</p></div>`;
     }).join('');
@@ -299,6 +304,13 @@
     D.units.push(u); selUnit = u.id; if(await save('Unit created')) render();
   };
   window.sgRenameUnit = async (id, v) => { if(!isMgr()) return; const u = D.units.find(x => x.id === id); v = String(v || '').trim(); if(!u || !v) return; u.name = v; await save('Saved'); render(); };
+  window.sgSetUnitField = async (id, k, v) => { if(!isMgr() || ['regNo', 'assoc', 'regYear'].indexOf(k) < 0) return; const u = D.units.find(x => x.id === id); if(!u) return; u[k] = String(v || '').trim().slice(0, 80); await save('Saved'); render(); };
+  window.sgSetBsgId = async (sid, v) => {
+    const u = unitOfStudent(D, sid); if(!u || !canEdit(u)) return;
+    v = String(v || '').trim().slice(0, 40); D.ids = D.ids || {};
+    if(v) D.ids[sid] = v; else delete D.ids[sid];
+    await save('BSG ID saved');
+  };
   window.sgSetLeader = async (id, v) => { if(!isMgr()) return; const u = D.units.find(x => x.id === id); if(!u) return; u.leaderStaffId = v; await save('Leader saved'); render(); };
   window.sgDeleteUnit = async id => {
     if(!canDeleteUnit()) return; const u = D.units.find(x => x.id === id); if(!u) return;
