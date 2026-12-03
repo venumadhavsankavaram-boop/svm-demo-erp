@@ -25,7 +25,13 @@ import { initBranches, ensureBranchSchema, installBranchRoutes, branchGuard, kvB
 // Client"). Both are opt-in and fail silent: with VENDOR_DASHBOARD_URL /
 // VENDOR_SCHOOL_ID / VENDOR_API_KEY unset (the default for a school not
 // yet added to the vendor dashboard), this does nothing at all.
-import { startVendorReporting, setStudentCounter, setKindReporter, planBlocksRole, reportVendorError, isAccessSuspended, getModuleAccess, reportDemoLead } from './vendor-reporting.js';
+import { startVendorReporting, setStudentCounter, setKindReporter, planBlocksRole, reportVendorError, isAccessSuspended, getModuleAccess, reportDemoLead, addonOn } from './vendor-reporting.js';
+import * as scoutsAddon from './addons/scouts-guides.js';
+// Optional add-ons (not part of any standard module): each one is a single file in ./addons/ and is switched on per school by the SVM EdTech Admin.
+const ADDONS = [scoutsAddon.ADDON];
+const addonForKv = (key) => ADDONS.find(a => a.kvKeys.includes(key));
+const addonForModule = (k) => ADDONS.find(a => a.moduleKey === k);
+const addonForScript = (f) => ADDONS.find(a => a.scripts.includes(f));
 import { handleVendorSupportLogin } from './vendor-support-login.js';
 import { newTotpSecret, checkTotp, otpauthUrl, newRecoveryCodes, hashCode, newEmailCode, smtpConfigured, maskEmail, looksLikeEmail, sendMail } from './twofa.js';
 // Active students (not deleted, status blank or Active): what a per-student plan is billed on.
@@ -1709,39 +1715,12 @@ async function handleKv(req, res, key) {
       if (!(await teacherMayTeach(scope, t))) return res.status(403).json({ error: 'You can only manage syllabus topics for a class and subject you are assigned to teach.' });
     }
   }
-  if (req.method === 'PUT' && key === 'scouts-guides' && req.authUser && req.authUser.role !== 'Admin') {
-    // Only the Admin approves. Anyone else (Principal, unit-leader teachers) may add entries, but only as "pending"; they cannot approve,
-    // change approved records, the leaders / registrations / badge list / BSG numbers, or switch the facility on or off.
-    const prevRows = await sql`SELECT value FROM kv_store WHERE \`key\` = 'scouts-guides'`;
+  if (req.method === 'PUT' && addonForKv(key) === scoutsAddon.ADDON && req.authUser && req.authUser.role !== 'Admin') {
+    // Approvals for Scouts & Guides are enforced here, not in the browser. The rules live in addons/scouts-guides.js.
+    const prevRows = await sql`SELECT value FROM kv_store WHERE \`key\` = ${key}`;
     let prev = prevRows.length ? prevRows[0].value : {}; if (typeof prev === 'string') { try { prev = JSON.parse(prev); } catch (_) { prev = {}; } }
-    prev = prev && typeof prev === 'object' ? prev : {};
-    const next = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
-    if (!next) return res.status(400).json({ error: 'Invalid data.' });
-    const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
-    const deny = (m) => res.status(403).json({ error: m });
-    const prevOn = typeof prev.enabled === 'boolean' ? prev.enabled : (Array.isArray(prev.units) && prev.units.length > 0);
-    const nextOn = typeof next.enabled === 'boolean' ? next.enabled : (Array.isArray(next.units) && next.units.length > 0);
-    if (prevOn !== nextOn) return deny('Only the Admin can switch Scouts & Guides on or off.');
-    for (const f of ['ids', 'levels', 'leaders', 'registrations']) {
-      const dflt = f === 'ids' ? {} : [];
-      if (!same(prev[f] === undefined ? dflt : prev[f], next[f] === undefined ? dflt : next[f])) return deny('Only the Admin can change ' + (f === 'ids' ? 'approved BSG numbers' : f === 'levels' ? 'the badge list' : f) + '.');
-    }
-    const byId = (arr) => { const m = new Map(); (Array.isArray(arr) ? arr : []).forEach(x => { if (x && x.id) m.set(x.id, x); }); return m; };
-    for (const col of ['activities', 'awards', 'idRequests']) {
-      const a = byId(prev[col]), b = byId(next[col]);
-      for (const [id, x] of b) {
-        if (!a.has(id)) { if (x.status !== 'pending') return deny('New entries must wait for the Admin to approve them.'); }
-        else if (!same(a.get(id), x)) { if (x.status !== 'pending' || (a.get(id).status && a.get(id).status !== 'pending' && a.get(id).status !== 'rejected')) return deny('Only the Admin can change an approved record.'); }
-      }
-      for (const [id, x] of a) { if (!b.has(id) && (!x.status || x.status === 'approved')) return deny('Only the Admin can delete an approved record.'); }
-    }
-    if (['Teacher', 'Staff'].includes(req.authUser.role)) {
-      // A leader may change who is in a unit, but not the unit itself (name, kind, leader, registration number...).
-      const strip = (u) => { const c = Object.assign({}, u); delete c.members; return c; };
-      const pu = byId(prev.units), nu = byId(next.units);
-      if (pu.size !== nu.size) return deny('Only the Admin or Principal can add or delete units.');
-      for (const [id, u] of nu) { if (!pu.has(id) || !same(strip(pu.get(id)), strip(u))) return deny('Only the Admin or Principal can change unit details.'); }
-    }
+    const refused = scoutsAddon.checkWrite(req.authUser.role, prev, req.body);
+    if (refused) return res.status(refused.status).json({ error: refused.error });
   }
   if (req.method === 'PUT') {
     const value = req.body;
@@ -1829,19 +1808,15 @@ app.get('/api/website-extras', async (req, res) => {
       teachers = Number((await sql`SELECT COUNT(*) AS c FROM staff WHERE (status IS NULL OR status = '' OR status = 'Active') AND LOWER(COALESCE(designation, '')) LIKE '%teach%'`)[0].c) || 0;
     } catch (e) {}
     out.counts = { students, teachers };
-    // Scouts & Guides: only public-safe facts leave here (unit names, the unit's registration number, head-counts). Never student names or personal BSG IDs.
+    // Scouts & Guides (optional add-on): only public-safe facts leave here, and only for a school that has the add-on and has it switched on.
     try {
-      const sg = await sql`SELECT value FROM kv_store WHERE \`key\` = 'scouts-guides'`;
-      const d = (sg.length && sg[0].value) || {};
-      const units = Array.isArray(d.units) ? d.units : [];
-      const sgOn = typeof d.enabled === 'boolean' ? d.enabled : units.length > 0;
-      if(!sgOn) out.visible = Object.assign({}, out.visible || {}, { scouts: false });
-      const members = new Set(); units.forEach(u => (Array.isArray(u.members) ? u.members : []).forEach(m => members.add(m)));
-      if(sgOn) out.scouts = Object.assign({}, out.scouts || {}, {
-        units: units.slice(0, 12).map(u => ({ kind: String(u.kind || '').slice(0, 20), name: String(u.name || '').slice(0, 80), regNo: String(u.regNo || '').slice(0, 40), assoc: String(u.assoc || '').slice(0, 80), regYear: String(u.regYear || '').slice(0, 10) })),
-        members: members.size, activities: Array.isArray(d.activities) ? d.activities.filter(a => a && (!a.status || a.status === 'approved')).length : 0,
-        badges: Array.isArray(d.awards) ? d.awards.filter(a => a && (!a.status || a.status === 'approved')).length : 0
-      });
+      if (!addonOn(scoutsAddon.ADDON.id)) { delete out.scouts; out.visible = Object.assign({}, out.visible || {}, { scouts: false }); }
+      else {
+        const sg = await sql`SELECT value FROM kv_store WHERE \`key\` = 'scouts-guides'`;
+        const summary = scoutsAddon.websiteSummary((sg.length && sg[0].value) || {});
+        if (summary) out.scouts = Object.assign({}, out.scouts || {}, summary);
+        else out.visible = Object.assign({}, out.visible || {}, { scouts: false });   // the school switched Scouts & Guides off
+      }
     } catch (e) {}
     // Policy pages (Privacy, Terms, Fee/Refund, Admission): sent only when the school ticked "Show on website" and wrote some text.
     // Plain text only; the website draws it safely. Capped in size so a mistake cannot make this response huge.
@@ -2620,6 +2595,14 @@ function planAccessFor(u) {
 }
 async function checkPlanModuleAccess(req, res, moduleKeys) {
   if (!req.authUser || req.authUser.id === 'vendor-support') return true;
+  // Optional add-ons (for example Scouts & Guides) are closed unless the school has that add-on, whatever its plan or the person's role.
+  for (const k of moduleKeys) {
+    const ad = addonForModule(k);
+    if (ad && !addonOn(ad.id)) {
+      res.status(403).json({ error: "This add-on isn't included in your school's plan. Please contact SVM EdTech to add it.", planRestricted: true });
+      return false;
+    }
+  }
   const gatedKeys = moduleKeys.filter(k => PLAN_GATED_MODULE_KEYS.includes(k));
   if (!gatedKeys.length) return true; // not part of any Plan bucket — always included
   const access = planAccessFor(req.authUser);
@@ -10805,6 +10788,8 @@ function sendIndexHtml(res, req){
 }
 // Module scripts: served here (before express.static) so they can be gzipped.
 app.get(/^\/modules\/([A-Za-z0-9._-]+\.js)$/, (req, res, next) => {
+  // An add-on's screen is sent only to a school that has the add-on (never cached when refused, so adding it later works at once).
+  { const ad = addonForScript(req.params[0]); if (ad && !addonOn(ad.id)) { res.setHeader('Cache-Control', 'no-store'); return res.status(404).type('text/plain').send('Not included in this school\'s plan.'); } }
   const file = path.join(__dirname, 'public', 'modules', req.params[0]);
   let st;
   try { st = fs.statSync(file); } catch (e) { return next(); }

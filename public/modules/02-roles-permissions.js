@@ -467,6 +467,12 @@ const CUSTOM_ROLES_KEY = "custom-roles";
   function isModuleEnabledByPlan(key){
     return !moduleAccess.restricted || moduleAccess.enabledKeys.includes(key);
   }
+  /* Optional add-ons (Scouts & Guides) are not part of any plan's modules: a school has one only when the SVM EdTech Admin ticked it.
+     Until the school's plan is known the server says "not confirmed" and everything stays open, like before add-ons existed. */
+  function isAddonOn(key){
+    const a = moduleAccess && moduleAccess.addons;
+    return !a || !a.confirmed || (Array.isArray(a.list) && a.list.indexOf(key) >= 0);
+  }
 
   // Headers the server's audit log reads to know who made a change — see
   // server.js's central logging hook on the /api/:resource dispatcher.
@@ -973,7 +979,7 @@ const CUSTOM_ROLES_KEY = "custom-roles";
     document.getElementById('navTransport').style.display = (allowed.includes('transport') && isModuleEnabledByPlan('transport')) ? 'flex' : 'none';
     document.getElementById('navLibrary').style.display = (allowed.includes('library') && isModuleEnabledByPlan('library')) ? 'flex' : 'none';
     document.getElementById('navHostel').style.display = allowed.includes('hostel') ? 'flex' : 'none';
-    { const b = document.getElementById('navScouts'); if(b) b.style.display = 'none'; if(allowed.includes('scouts') && window.sgRefreshNav) window.sgRefreshNav(); }  /* shown only when the school has switched Scouts & Guides on (Admin always sees it, to switch it on) */
+    { const b = document.getElementById('navScouts'); if(b) b.style.display = 'none'; if(allowed.includes('scouts') && isAddonOn('scouts') && window.sgRefreshNav) window.sgRefreshNav(); }  /* shown only when the school has switched Scouts & Guides on (Admin always sees it, to switch it on) */
     document.getElementById('navAccounting').style.display = allowed.includes('accounting') ? 'flex' : 'none';
     document.getElementById('navAnnouncements').style.display = allowed.includes('announcements') ? 'flex' : 'none';
     document.getElementById('navInbox').style.display = (allowed.includes('inbox') && isModuleEnabledByPlan('inbox')) ? 'flex' : 'none';

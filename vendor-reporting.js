@@ -187,7 +187,24 @@ if (LOCAL_PLAN) moduleAccess = LOCAL_PLAN;
  * even if reporting is disabled — returns the always-unrestricted default.
  */
 export function getModuleAccess() {
-  return moduleAccess;
+  return Object.assign({}, moduleAccess, { addons: addonAccess() });
+}
+
+// ---- Optional add-ons (for example Scouts & Guides) ----
+// These are NOT part of any plan's modules. A school gets one only when the SVM EdTech Admin ticks it for that school
+// (the heartbeat carries planAddons), or when the school's own secrets list it in SCHOOL_ADDONS=scouts for a local install.
+// Until the school's plan is known (no plan set, dashboard unreachable) every add-on stays open, exactly as every school
+// launched before add-ons existed behaved; once a plan is known, an add-on that was not ticked is closed.
+const LOCAL_ADDONS = String(process.env.SCHOOL_ADDONS || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+let addonState = { confirmed: false, list: [] };
+function addonAccess() {
+  const confirmed = addonState.confirmed || !!LOCAL_PLAN || LOCAL_ADDONS.length > 0;
+  return { confirmed, list: Array.from(new Set(addonState.list.concat(LOCAL_ADDONS))) };
+}
+/** Is this add-on available to the school? */
+export function addonOn(key) {
+  const a = addonAccess();
+  return !a.confirmed || a.list.includes(String(key));
 }
 
 async function postToDashboard(path, body) {
@@ -260,6 +277,10 @@ async function sendHeartbeat() {
       // school's own SCHOOL_PLAN says, or open if none is set.
       moduleAccess = LOCAL_PLAN || { restricted: false, enabledKeys: [], website: true };
     }
+    // Add-ons follow the same rule: only a real response from the dashboard changes them.
+    addonState = result.planType
+      ? { confirmed: true, list: (Array.isArray(result.planAddons) ? result.planAddons : []).map(x => String(x).toLowerCase()) }
+      : { confirmed: false, list: [] };
   }
 }
 

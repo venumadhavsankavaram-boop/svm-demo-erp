@@ -123,8 +123,9 @@ test('only unit leaders get the menu item; Admin approves; teachers send entries
   assert.ok(js.includes('window.sgDecide') && js.includes("if(!isAdmin()) return;"));
 });
 test('the server refuses a non-Admin who approves, edits approved records, or changes leaders, registrations or ID numbers', () => {
-  assert.ok(srv.includes("key === 'scouts-guides' && req.authUser && req.authUser.role !== 'Admin'"));
-  for (const t of ['New entries must wait for the Admin to approve them.', 'Only the Admin can change an approved record.', 'Only the Admin can delete an approved record.', "['ids', 'levels', 'leaders', 'registrations']", 'Only the Admin can switch Scouts & Guides on or off.']) assert.ok(srv.includes(t), t);
+  assert.ok(srv.includes("addonForKv(key) === scoutsAddon.ADDON && req.authUser && req.authUser.role !== 'Admin'") && srv.includes('scoutsAddon.checkWrite('));
+  const ad = fs.readFileSync(new URL('../addons/scouts-guides.js', import.meta.url), 'utf8');
+  for (const t of ['New entries must wait for the Admin to approve them.', 'Only the Admin can change an approved record.', 'Only the Admin can delete an approved record.', "['ids', 'levels', 'leaders', 'registrations']", 'Only the Admin can switch Scouts & Guides on or off.']) assert.ok(ad.includes(t), t);
 });
-test('the website counts only approved activities and badges', () => { assert.ok(srv.includes("filter(a => a && (!a.status || a.status === 'approved')).length")); });
+test('the website counts only approved activities and badges', () => { assert.ok(fs.readFileSync(new URL('../addons/scouts-guides.js', import.meta.url), 'utf8').includes("(!a.status || a.status === 'approved')"));  });
 done('scouts-guides');

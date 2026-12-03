@@ -39,7 +39,7 @@ test('sign-in passwords are hashed; the throwaway trial password is kept for the
   assert.ok(server.includes("role === 'All'") && server.includes('DEMO_ROLE_SLUG'));
 });
 test('a trial can be limited to chosen modules, enforced on the server, and can have no end date', () => {
-  assert.ok(server.includes('function planAccessFor') && /checkPlanModuleAccess[\s\S]{0,400}planAccessFor\(req\.authUser\)/.test(server), 'the module gate must read the per-login plan');
+  assert.ok(server.includes('function planAccessFor') && /checkPlanModuleAccess[\s\S]{0,900}planAccessFor\(req\.authUser\)/.test(server), 'the module gate must read the per-login plan');
   assert.ok((server.match(/shaped\.moduleAccess = planAccessFor\(/g) || []).length === 2, 'sign-in and /api/me must both send the per-login plan');
   assert.ok(server.includes('ADD COLUMN modules') && server.includes("'/api/demo/trials/:id/modules'") && server.slice(server.indexOf("'/api/demo/trials/:id/modules'"), server.indexOf("'/api/demo/trials/:id/modules'") + 200).includes('demoOwnerOnly'));
   const k = server.match(/DEMO_MODULE_BUCKETS = \{([^}]*)\}/)[1]; const v = rd('vendor-reporting.js').match(/PLAN_MODULE_TO_ERP_KEYS = \{([\s\S]*?)\n\};/)[1];
