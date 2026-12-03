@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test, done } from './helpers.mjs';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -77,16 +77,18 @@ test('the add-on state only changes from a real dashboard answer', () => { const
 console.log('Server hooks do not change standard modules');
 // Run the REAL checkPlanModuleAccess from server.js (and the one from before the add-on existed) on a matrix of schools and modules.
 function grabFn(code) { const a = code.indexOf('async function checkPlanModuleAccess'); const b = code.indexOf('// ---------- Generic helpers for "simple" resources'); return code.slice(a, b); }
-const origSrv = execFileSync('git', ['show', 'HEAD~0:server.js'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+// "Before the add-on existed" = the same function with the add-on block cut out.
+const withoutAddon = (code) => grabFn(code).replace(/\n  \/\/ Optional add-ons[^\n]*\n  for \(const k of moduleKeys\) \{[\s\S]*?\n  \}\n/, '\n');
 const build = (code, addonOpen) => new Function('planAccessFor', 'PLAN_GATED_MODULE_KEYS', 'addonForModule', 'addonOn', grabFn(code) + '; return checkPlanModuleAccess;');
 const GATED = ['managefee', 'attendance', 'exams', 'result', 'transport', 'library', 'accounting', 'staff', 'staffpay', 'inventory', 'hostel', 'timetable', 'syllabus', 'announcements', 'inbox', 'noticeboard'];
 const run = async (fn, mods, user) => { let out = null; const res = { status: c => ({ json: j => { out = { c, j }; } }) }; const ok = await fn({ authUser: user }, res, mods); return { ok, out }; };
 const access = [{ restricted: false, enabledKeys: [] }, { restricted: true, enabledKeys: ['attendance', 'exams'] }, { restricted: true, enabledKeys: [] }];
+test('the add-on block really is cut out of the "before" copy', () => { assert.ok(grabFn(srv).includes('addonForModule') && !withoutAddon(srv).includes('addonForModule')); });
 test('for every standard module, school plan and role, the plan check answers exactly as before the add-on existed', async () => {
   const user = [{ id: 'u1', role: 'Admin' }, { id: 'u2', role: 'Teacher' }, { id: 'vendor-support', role: 'Admin' }, null];
   for (const acc of access) for (const u of user) for (const mods of [...GATED.map(k => [k]), ['dashboard'], ['subjects'], ['fees', 'attendance'], []]) for (const open of [true, false]) {
     const now = build(srv)(() => acc, GATED, (k) => (k === 'scouts' ? ADDON : undefined), () => open);
-    const was = new Function('planAccessFor', 'PLAN_GATED_MODULE_KEYS', grabFn(execFileSync('git', ['show', 'HEAD~1:server.js'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 })) + '; return checkPlanModuleAccess;')(() => acc, GATED);
+    const was = new Function('planAccessFor', 'PLAN_GATED_MODULE_KEYS', withoutAddon(srv) + '; return checkPlanModuleAccess;')(() => acc, GATED);
     assert.deepEqual(await run(now, mods, u), await run(was, mods, u), JSON.stringify({ acc, u, mods, open }));
   }
 });
