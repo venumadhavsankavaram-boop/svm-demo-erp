@@ -103,4 +103,28 @@ test('a new school has Scouts & Guides off; a school with units keeps it on; an 
   assert.equal(SG.isOn(SG.normalise({ enabled: true })), true);
   assert.equal(SG.isOn(SG.newData()), false);
 });
+console.log('Leaders, registration and approvals');
+test('older entries without a status count as approved; waiting and rejected ones do not count', () => {
+  const d = SG.normalise({ units: [{ id: 'u1', members: ['s1'] }], activities: [{ id: 'a1', unitId: 'u1', date: '2026-01-01', present: ['s1'] }, { id: 'a2', unitId: 'u1', date: '2026-01-02', present: ['s1'], status: 'pending' }, { id: 'a3', unitId: 'u1', date: '2026-01-03', present: [], status: 'rejected' }], awards: [{ id: 'w1', studentId: 's1', level: 'Pravesh', date: '2026-01-01' }, { id: 'w2', studentId: 's1', level: 'Dwitiya', date: '2026-01-02', status: 'pending' }] });
+  assert.equal(SG.attendanceOf(d, 'u1', 's1').total, 1);
+  assert.equal(SG.unitActivities(d, 'u1', true).length, 3);
+  assert.equal(SG.awardsOf(d, 's1').length, 1);
+  assert.equal(SG.statusOf({}), 'approved'); assert.equal(SG.isApproved({ status: 'pending' }), false);
+});
+test('normalise adds the new lists', () => { const d = SG.normalise({}); assert.deepEqual(plain(d.leaders), []); assert.deepEqual(plain(d.registrations), []); assert.deepEqual(plain(d.idRequests), []); });
+test('an assistant leader added by the Admin can work on that unit, and nobody else', () => {
+  const u = { id: 'u1', leaderStaffId: 'st1', assistStaffIds: ['st9'], members: [] };
+  assert.ok(SG.canEditUnit('Teacher', 'st9', u)); assert.ok(SG.canEditUnit('Teacher', 'st1', u)); assert.ok(!SG.canEditUnit('Teacher', 'st5', u));
+});
+const js = rd('public/modules/90-scouts-guides.js'), srv = rd('server.js');
+test('only unit leaders get the menu item; Admin approves; teachers send entries as pending', () => {
+  assert.ok(js.includes("(D.enabled && (isMgr() || myUnits().length))"));
+  assert.ok(js.includes("const newStatus = () => isAdmin() ? 'approved' : 'pending'"));
+  assert.ok(js.includes('window.sgDecide') && js.includes("if(!isAdmin()) return;"));
+});
+test('the server refuses a non-Admin who approves, edits approved records, or changes leaders, registrations or ID numbers', () => {
+  assert.ok(srv.includes("key === 'scouts-guides' && req.authUser && req.authUser.role !== 'Admin'"));
+  for (const t of ['New entries must wait for the Admin to approve them.', 'Only the Admin can change an approved record.', 'Only the Admin can delete an approved record.', "['ids', 'levels', 'leaders', 'registrations']", 'Only the Admin can switch Scouts & Guides on or off.']) assert.ok(srv.includes(t), t);
+});
+test('the website counts only approved activities and badges', () => { assert.ok(srv.includes("filter(a => a && (!a.status || a.status === 'approved')).length")); });
 done('scouts-guides');

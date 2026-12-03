@@ -1709,6 +1709,40 @@ async function handleKv(req, res, key) {
       if (!(await teacherMayTeach(scope, t))) return res.status(403).json({ error: 'You can only manage syllabus topics for a class and subject you are assigned to teach.' });
     }
   }
+  if (req.method === 'PUT' && key === 'scouts-guides' && req.authUser && req.authUser.role !== 'Admin') {
+    // Only the Admin approves. Anyone else (Principal, unit-leader teachers) may add entries, but only as "pending"; they cannot approve,
+    // change approved records, the leaders / registrations / badge list / BSG numbers, or switch the facility on or off.
+    const prevRows = await sql`SELECT value FROM kv_store WHERE \`key\` = 'scouts-guides'`;
+    let prev = prevRows.length ? prevRows[0].value : {}; if (typeof prev === 'string') { try { prev = JSON.parse(prev); } catch (_) { prev = {}; } }
+    prev = prev && typeof prev === 'object' ? prev : {};
+    const next = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : null;
+    if (!next) return res.status(400).json({ error: 'Invalid data.' });
+    const same = (a, b) => JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b);
+    const deny = (m) => res.status(403).json({ error: m });
+    const prevOn = typeof prev.enabled === 'boolean' ? prev.enabled : (Array.isArray(prev.units) && prev.units.length > 0);
+    const nextOn = typeof next.enabled === 'boolean' ? next.enabled : (Array.isArray(next.units) && next.units.length > 0);
+    if (prevOn !== nextOn) return deny('Only the Admin can switch Scouts & Guides on or off.');
+    for (const f of ['ids', 'levels', 'leaders', 'registrations']) {
+      const dflt = f === 'ids' ? {} : [];
+      if (!same(prev[f] === undefined ? dflt : prev[f], next[f] === undefined ? dflt : next[f])) return deny('Only the Admin can change ' + (f === 'ids' ? 'approved BSG numbers' : f === 'levels' ? 'the badge list' : f) + '.');
+    }
+    const byId = (arr) => { const m = new Map(); (Array.isArray(arr) ? arr : []).forEach(x => { if (x && x.id) m.set(x.id, x); }); return m; };
+    for (const col of ['activities', 'awards', 'idRequests']) {
+      const a = byId(prev[col]), b = byId(next[col]);
+      for (const [id, x] of b) {
+        if (!a.has(id)) { if (x.status !== 'pending') return deny('New entries must wait for the Admin to approve them.'); }
+        else if (!same(a.get(id), x)) { if (x.status !== 'pending' || (a.get(id).status && a.get(id).status !== 'pending' && a.get(id).status !== 'rejected')) return deny('Only the Admin can change an approved record.'); }
+      }
+      for (const [id, x] of a) { if (!b.has(id) && (!x.status || x.status === 'approved')) return deny('Only the Admin can delete an approved record.'); }
+    }
+    if (['Teacher', 'Staff'].includes(req.authUser.role)) {
+      // A leader may change who is in a unit, but not the unit itself (name, kind, leader, registration number...).
+      const strip = (u) => { const c = Object.assign({}, u); delete c.members; return c; };
+      const pu = byId(prev.units), nu = byId(next.units);
+      if (pu.size !== nu.size) return deny('Only the Admin or Principal can add or delete units.');
+      for (const [id, u] of nu) { if (!pu.has(id) || !same(strip(pu.get(id)), strip(u))) return deny('Only the Admin or Principal can change unit details.'); }
+    }
+  }
   if (req.method === 'PUT') {
     const value = req.body;
     const json = JSON.stringify(value === undefined ? {} : value);
@@ -1805,8 +1839,8 @@ app.get('/api/website-extras', async (req, res) => {
       const members = new Set(); units.forEach(u => (Array.isArray(u.members) ? u.members : []).forEach(m => members.add(m)));
       if(sgOn) out.scouts = Object.assign({}, out.scouts || {}, {
         units: units.slice(0, 12).map(u => ({ kind: String(u.kind || '').slice(0, 20), name: String(u.name || '').slice(0, 80), regNo: String(u.regNo || '').slice(0, 40), assoc: String(u.assoc || '').slice(0, 80), regYear: String(u.regYear || '').slice(0, 10) })),
-        members: members.size, activities: Array.isArray(d.activities) ? d.activities.length : 0,
-        badges: Array.isArray(d.awards) ? d.awards.length : 0
+        members: members.size, activities: Array.isArray(d.activities) ? d.activities.filter(a => a && (!a.status || a.status === 'approved')).length : 0,
+        badges: Array.isArray(d.awards) ? d.awards.filter(a => a && (!a.status || a.status === 'approved')).length : 0
       });
     } catch (e) {}
     // Policy pages (Privacy, Terms, Fee/Refund, Admission): sent only when the school ticked "Show on website" and wrote some text.
