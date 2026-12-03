@@ -67,3 +67,7 @@ test('wiring: server, page tag, hook and Admin key', () => {
   assert.ok(idx.indexOf('98-followup-hub.js') < idx.indexOf('99-parent-desk.js'));
   assert.ok(fs.readFileSync(new URL('../public/modules/99-parent-desk.js', import.meta.url), 'utf8').includes('window.FU_HUB'));
 });
+test('the cached home page is keyed by which add-ons are closed, so switching one on shows it without a restart', () => {
+  const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
+  assert.ok(srv.includes("sendGzipped(req, res, 'index.html', APP_BUILD + '|' + ADDONS.filter(ad => !addonOn(ad.id))"));
+});
