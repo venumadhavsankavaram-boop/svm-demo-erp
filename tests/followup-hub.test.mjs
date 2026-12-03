@@ -71,3 +71,9 @@ test('the cached home page is keyed by which add-ons are closed, so switching on
   const srv = fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8');
   assert.ok(srv.includes("sendGzipped(req, res, 'index.html', APP_BUILD + '|' + ADDONS.filter(ad => !addonOn(ad.id))"));
 });
+test('one sidebar entry: the Hub is a tab inside Parent Desk, not a second menu item', () => {
+  const hub = fs.readFileSync(new URL('../public/modules/98-followup-hub.js', import.meta.url), 'utf8');
+  const pd = fs.readFileSync(new URL('../public/modules/99-parent-desk.js', import.meta.url), 'utf8');
+  assert.ok(!hub.includes("id = 'navFollowup'") && hub.includes('window.fuTabs'));
+  assert.ok(pd.includes("window.fuTabs('desk')") && pd.includes('window.FU_HUB'));
+});

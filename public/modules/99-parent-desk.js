@@ -325,7 +325,7 @@
   }
   function renderPage(){
     const v = $('view-parentdesk'); if(!v) return;
-    v.innerHTML = `<div class="topbar"><div><h1>Parent Desk</h1><p style="margin:0;color:#667">Type a child's name, admission number, parent name or phone number. You get the child, the siblings, fees, attendance, marks, inbox messages and your own log on one screen.</p></div></div>
+    v.innerHTML = `${window.FU_HUB && window.fuTabs && isMgr() ? window.fuTabs('desk') : ''}<div class="topbar"><div><h1>Parent Desk</h1><p style="margin:0;color:#667">Type a child's name, admission number, parent name or phone number. You get the child, the siblings, fees, attendance, marks, inbox messages and your own log on one screen.</p></div></div>
       <div class="pd-search"><input id="pdQ" type="search" autocomplete="off" placeholder="Search student, parent or phone…" value="${esc(S.q)}"><div class="pd-res" id="pdRes"></div></div>
       <div id="pdOut" style="margin-top:14px"></div>`;
     const q = $('pdQ'); q.oninput = () => { S.q = q.value; showResults(); };

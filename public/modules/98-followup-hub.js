@@ -29,6 +29,10 @@
     .fu-t{width:100%;border-collapse:collapse;font-size:.9rem}.fu-t td,.fu-t th{padding:6px 5px;border-bottom:1px solid var(--line,#eef0f5);text-align:left}.fu-wrap{overflow-x:auto}`;
     document.head.appendChild(st);
   }
+  /* One sidebar entry (Parent Desk) with two tabs when this add-on is on: the family desk and the follow-ups. */
+  window.fuTabs = function(active){
+    return `<div class="fu-tabs" style="margin:0 0 12px"><button class="${active === 'desk' ? 'on' : ''}" onclick="switchView('parentdesk')">👪 Family Desk</button><button class="${active === 'hub' ? 'on' : ''}" onclick="switchView('followup')">✅ Follow-ups${S.data && (S.data.counts.overdue + S.data.counts.awaitingReview) ? ` <span class="pd-badge pd-due">${S.data.counts.overdue + S.data.counts.awaitingReview}</span>` : ''}</button></div>`;
+  };
   const STEPS = [['sent', 'Sent'], ['seen', 'Seen'], ['working', 'Plan'], ['done', 'Done'], ['reviewed', 'Reviewed']];
   function steps(c){
     const rank = { sent: 0, seen: 1, working: 2, done: 3, awaiting_review: 3, reviewed: 4, closed: 4 }[c.stage] || 0;
@@ -82,7 +86,7 @@
       body = `<div class="fu-kpis">${[['Open', c.open], ['Overdue', c.overdue, c.overdue], ['Not opened', c.unseen, c.unseen], ['To review', c.awaitingReview], ['Sent back', c.needsMore]].map(k => `<div class="fu-kpi"${k[2] ? ' style="border-color:#d63a5a"' : ''}><b>${k[1]}</b>${k[0]}</div>`).join('')}</div>
         <div class="fu-tabs">${tabs.map(t => `<button data-tab="${t[0]}" class="${S.tab === t[0] ? 'on' : ''}">${esc(t[1])}</button>`).join('')}</div>${main}`;
     }
-    v.innerHTML = `<div class="topbar"><div><h1>Follow-up Hub</h1><p style="margin:0;color:#667">Every concern handed to a teacher, with proof it was seen, planned, done and whether it worked. Cases not finished by the due date remind the teacher, and after 3 days late the Principal and Admin are told.</p></div>${canAct('create') ? '<button class="btn btn-primary" id="fuNew">➕ New case</button>' : ''}</div><div id="fuForm"></div>${body}`;
+    v.innerHTML = `${window.fuTabs('hub')}<div class="topbar"><div><h1>Parent Desk · Follow-ups</h1><p style="margin:0;color:#667">Every concern handed to a teacher, with proof it was seen, planned, done and whether it worked. Cases not finished by the due date remind the teacher, and after 3 days late the Principal and Admin are told.</p></div>${canAct('create') ? '<button class="btn btn-primary" id="fuNew">➕ New case</button>' : ''}</div><div id="fuForm"></div>${body}`;
     if($('fuNew')) $('fuNew').onclick = () => { S.form = { q: '', student: null }; drawForm(); };
     v.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; if(S.tab === 'suggest') loadSug(); draw(); });
     v.querySelectorAll('[data-open-desk]').forEach(b => b.onclick = () => { try{ openParentDesk(b.dataset.openDesk); }catch(e){} });
@@ -167,12 +171,6 @@
     if(!canManage() || ['Teacher', 'Staff'].includes(role())) return; css();
     const dash = $('view-dashboard');
     if(dash && !$('view-followup')){ const v = document.createElement('div'); v.id = 'view-followup'; v.style.display = 'none'; dash.parentNode.insertBefore(v, dash); }
-    const anchor = $('navParentDesk') || $('navAdmissions');
-    if(anchor && !$('navFollowup')){
-      const b = document.createElement('button'); b.className = 'sb-link'; b.id = 'navFollowup'; b.setAttribute('onclick', "switchView('followup')");
-      b.innerHTML = '<span class="sb-icon-wrap"><svg class="sb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg></span> Follow-up Hub';
-      anchor.insertAdjacentElement('afterend', b);
-    }
   }
   const origSwitch = window.switchView;
   window.switchView = function(view){
@@ -181,13 +179,13 @@
       const r = origSwitch.apply(this, arguments);
       if(view === 'myday'){ setTimeout(myDayCard, 900); setTimeout(myDayCard, 2800); }
       const v = $('view-followup'); if(v) v.style.display = 'none';
-      const n = $('navFollowup'); if(n) n.classList.remove('active');
+      
       return r;
     }
     const root = $('view-dashboard') ? $('view-dashboard').parentNode : null;
     if(root) Array.from(root.children).forEach(c => { if(c.id && c.id.indexOf('view-') === 0 && c.id !== 'view-followup') c.style.display = 'none'; });
     document.querySelectorAll('.sb-link.active').forEach(b => b.classList.remove('active'));
-    const n = $('navFollowup'); if(n) n.classList.add('active');
+    const n = $('navParentDesk'); if(n) n.classList.add('active');
     $('view-followup').style.display = 'block';
     try{ closeMobileSidebar(); }catch(e){}
     window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
