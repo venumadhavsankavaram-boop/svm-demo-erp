@@ -1,0 +1,9 @@
+{
+  "erpUrl": "https://erp.raghavanhighschool.com",
+  "apiKey": "PASTE-THE-KEY-FROM-THE-ERP-HERE",
+  "startDate": "2026-12-04",
+  "intervalMinutes": 5,
+  "devices": [
+    { "name": "School1 (teachers)", "ip": "192.168.1.101", "port": 4370 }
+  ]
+}
