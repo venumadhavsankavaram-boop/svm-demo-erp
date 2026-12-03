@@ -10756,7 +10756,11 @@ const APP_BUILD = (() => {
 })();
 function renderIndexHtml(){
   const raw = fs.readFileSync(INDEX_HTML_PATH, 'utf8');
-  return raw.replace(/(<script src="modules\/[^"]+\.js)(")/g, `$1?v=${APP_BUILD}$2`);
+  // An add-on's script tag is left out of the page for a school that does not have the add-on, so the browser never asks for it
+  // (a refused script could otherwise be remembered by a cache in front of the app and still be missing after the add-on is switched on).
+  const closed = ADDONS.filter(ad => !addonOn(ad.id)).flatMap(ad => ad.scripts);
+  const page = closed.length ? raw.replace(/<script src="modules\/([^"]+\.js)"><\/script>[ \t]*\r?\n?/g, (m, f) => (closed.includes(f) ? '' : m)) : raw;
+  return page.replace(/(<script src="modules\/[^"]+\.js)(")/g, `$1?v=${APP_BUILD}$2`);
 }
 // gzip for the big static files. The ~2 MB of module JavaScript and the 370 KB
 // shell page were going out uncompressed, which is most of the wait on a slow

@@ -115,4 +115,12 @@ test('the menu shows only when the add-on is on', () => {
   const rp = rd('public/modules/02-roles-permissions.js');
   assert.ok(rp.includes("function isAddonOn(key)") && rp.includes("allowed.includes('scouts') && isAddonOn('scouts')"));
 });
+test('the page leaves the add-on script tag out when the school does not have it, and keeps every other tag', () => {
+  const f = srv.slice(srv.indexOf('function renderIndexHtml'), srv.indexOf('// gzip for the big static files'));
+  const fn = new Function('fs', 'INDEX_HTML_PATH', 'ADDONS', 'addonOn', 'APP_BUILD', f.replace("fs.readFileSync(INDEX_HTML_PATH, 'utf8')", 'INDEX_HTML_PATH') + '; return renderIndexHtml;');
+  const html = '<script src="modules/01-a.js"></script>\n<script src="modules/90-scouts-guides.js"></script>\n<script src="modules/91-b.js"></script>\n';
+  const off = fn(null, html, [ADDON], () => false, 'B1')(), on = fn(null, html, [ADDON], () => true, 'B1')();
+  assert.ok(!off.includes('scouts') && off.includes('modules/01-a.js?v=B1') && off.includes('modules/91-b.js?v=B1'));
+  assert.ok(on.includes('modules/90-scouts-guides.js?v=B1') && on.split('\n').length === 4);
+});
 done('scouts-addon');
