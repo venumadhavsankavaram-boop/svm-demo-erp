@@ -292,6 +292,7 @@
   async function myDayCard(){
     try{
       if(role() !== 'Teacher' && role() !== 'Staff') return;
+      if(window.FU_HUB) return;   /* the Follow-up Hub add-on draws a fuller card for the same inputs */
       const v = $('view-myday'); if(!v || v.style.display === 'none') return;
       const list = await api('GET', '/api/teacher-inputs/mine'); const old = $('pdMine'); if(old) old.remove();
       const open = list.filter(i => i.status !== 'done'); if(!list.length) return;
