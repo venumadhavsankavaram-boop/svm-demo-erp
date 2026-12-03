@@ -23,6 +23,9 @@ test('nudgePlan: one nudge a day, escalate once at 3+ days late', () => {
   assert.equal(F.nudgePlan(row({ due_date: '2026-12-09' }), TODAY, NOW).escalate, false);
   assert.deepEqual(F.nudgePlan(row({ status: 'done', done_at: '2026-12-05 05:00:00' }), TODAY, NOW), { teacher: null, escalate: false });
 });
+test('old cases without a due date are shown but never nudged or escalated', () => {
+  assert.deepEqual(F.nudgePlan(row({ due_date: null, created_at: '2026-10-01 05:00:00' }), TODAY, NOW), { teacher: null, escalate: false });
+});
 test('teacher cannot finish with a bare tick or act on closed cases', () => {
   assert.ok(F.validateAct(row(), { action: 'done', note: 'ok' }, 'N').error);
   assert.ok(F.validateAct(row(), { action: 'done', note: 'Spoke to parent and set extra practice' }, 'N').set.status === 'done');

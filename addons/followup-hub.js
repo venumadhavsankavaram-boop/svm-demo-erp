@@ -65,6 +65,7 @@ export function nudgePlan(row, today, nowMs) {
   const d = derive(row, today, nowMs);
   const none = { teacher: null, escalate: false };
   if (!d.active) return none;
+  if (!row.due_date) return none;   // cases raised before the Hub existed have no due date: shown on screen, but never chased automatically
   const nudgedToday = row.nudged_at && new Date(toMs(row.nudged_at)).toISOString().slice(0, 10) === today;
   let teacher = null;
   if (d.overdue) teacher = 'overdue';
