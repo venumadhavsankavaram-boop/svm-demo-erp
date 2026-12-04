@@ -501,6 +501,7 @@ async function ensureSchema() {
   // index.html.
   await addColumnIfMissing('attendance_records', 'session VARCHAR(20)');
   await addColumnIfMissing('staff_attendance_records', 'session VARCHAR(20)');
+  await addColumnIfMissing('staff_attendance_records', 'duty_note VARCHAR(200)');   // "On Duty": present, but away on school work (meeting, office work) - the reason
   // A student record is never deleted on a single click — see
   // HYBRID_RESOURCES.students' deleteViaApprovalOnly flag and
   // handleDeletionRequests below. Getting from "requested" to "actually
@@ -2274,7 +2275,7 @@ const SIMPLE_RESOURCES = {
     table: 'staff_attendance_records',
     fields: [
       { app: 'id', col: 'id' }, { app: 'staffId', col: 'staff_id' }, { app: 'date', col: 'date' },
-      { app: 'status', col: 'status' }, { app: 'session', col: 'session' },
+      { app: 'status', col: 'status' }, { app: 'session', col: 'session' }, { app: 'dutyNote', col: 'duty_note' },
     ],
   },
   'admission-inquiries': {
@@ -7227,7 +7228,7 @@ async function biometricCheckPerm(req, action) {
   if (action === 'view') return defaults.includes('staff') || defaults.includes('attendance');
   return ['Principal', 'Office Assistant'].includes(role);
 }
-biometricAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, checkPerm: biometricCheckPerm, attendanceIsSingle, crypto, log: console.error });
+biometricAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, checkPerm: biometricCheckPerm, attendanceIsSingle, crypto, log: console.error, sendPush: sendPushToUser, staffUserId: getStaffUserId, once: insertNotificationEventIfNew });
 
 // ---------- Login ----------
 // The only place a username/password pair is ever checked now that GET
