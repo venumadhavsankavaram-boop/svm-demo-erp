@@ -39,15 +39,17 @@ def load_json(path, default):
 
 def post(url, body, key):
     data = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json", "x-biometric-api-key": key})
+    req = urllib.request.Request(url, data=data, method="POST", headers={"Content-Type": "application/json", "Accept": "application/json", "x-biometric-api-key": key, "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) SVM-Biometric-Helper/1.1"})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             return json.loads(r.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
+        raw = ""
         try:
-            msg = json.loads(e.read().decode("utf-8")).get("error", "")
+            raw = e.read().decode("utf-8", "replace")
+            msg = json.loads(raw).get("error", "")
         except Exception:
-            msg = ""
+            msg = "(not from the ERP: %s)" % " ".join(raw.split())[:160]
         raise RuntimeError("the ERP answered %s %s" % (e.code, msg))
 
 def read_device(dev, timeout=10):
