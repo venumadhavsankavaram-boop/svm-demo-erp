@@ -42,6 +42,11 @@
   function busCard(r){
     const b = (data.buses || []).find(x => x.routeId === r.id);
     const name = esc(r.name + (r.busNumber ? ' · ' + r.busNumber : ''));
+    if(data.demo && data.sim && routes()[0] && routes()[0].id === r.id){
+      return `<article class="sf-card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><b>${name}</b> <span class="pill" style="background:rgba(11,107,79,.15);color:#0b6b4f">● On the way</span> <span class="pill" style="background:rgba(154,106,16,.18);color:#9a6a10">DEMO · simulated</span>
+        <div class="trx-hint">${r.driverName ? 'Driver ' + esc(r.driverName) + ' · ' : ''}Pretend bus for this showcase. A real school's bus shows the driver phone's real position here.</div></div>
+        <button class="btn btn-primary" onclick="btDemoMap()">See live map</button></div></article>`;
+    }
     if(!b){
       return `<article class="sf-card" style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><b>${name}</b><div class="trx-hint">${r.driverName ? 'Driver ' + esc(r.driverName) : 'No driver set'} · tracking not set up</div></div>
         ${isAdminish() ? `<button class="btn btn-primary" onclick="btSetup('${esc(r.id)}')">Set up tracking</button>` : ''}</div></article>`;
@@ -104,6 +109,7 @@
       <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" onclick="btCopy('${esc(f.deviceId)}')">Copy Device ID</button><button class="btn btn-primary" onclick="document.getElementById('btSetupModal').remove()">Done</button></div></div>`;
     document.body.appendChild(m);
   }
+  window.btDemoMap = function(){ if(data && data.sim){ mine = { at: Date.now() + 3600000, items: [Object.assign({ child: '', key: 'bus' }, data.sim)] }; } window.btOpenMap(); };
   window.btCopy = async function(t){ try{ await navigator.clipboard.writeText(t); toast('Copied.'); }catch(e){ toast('Press and hold the text to copy it.'); } };
   window.btTrip = async function(routeId, action, kind){
     try{ await post('/api/bustrack/trip', { routeId, action, kind }); toast(action === 'stop' ? 'Trip stopped.' : 'Trip started.'); await paint(); }catch(e){ toast(e.message); }
@@ -133,7 +139,7 @@
     const live = items.filter(i => i.state === 'live');
     const head = live.length ? '<span class="pill" style="background:rgba(11,107,79,.15);color:#0b6b4f">● On the way</span>' : '<span class="pill" style="background:rgba(120,120,120,.15);color:#666">Not running now</span>';
     const names = Array.from(new Set(items.map(i => i.child).filter(Boolean))).join(', ');
-    return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><div style="font-weight:700">🚌 Track my bus</div><div style="font-size:.82rem;opacity:.75">${esc(names)} ${head}</div></div><button class="btn btn-primary" onclick="btOpenMap()">${live.length ? 'See live map' : 'Open'}</button></div>`;
+    return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap"><div><div style="font-weight:700">🚌 Track my bus</div><div style="font-size:.82rem;opacity:.75">${esc(names)} ${head}${items.some(i => i.simulated) ? ' <span class="pill" style="background:rgba(154,106,16,.18);color:#9a6a10">DEMO</span>' : ''}</div></div><button class="btn btn-primary" onclick="btOpenMap()">${live.length ? 'See live map' : 'Open'}</button></div>`;
   }
   async function placeCard(){
     if(!isFamily()) { const o = document.getElementById('btHomeCard'); if(o) o.remove(); return; }
@@ -154,7 +160,9 @@
     });
   }
   async function refreshMap(){
-    const items = await loadMine(true); const box = document.getElementById('btPMsg'); if(!box || !pmodal) return;
+    let items;
+    if(!isFamily() && data && data.demo){ try{ data = await api('/api/bustrack/overview'); items = [Object.assign({ child: '', key: 'bus' }, data.sim)]; }catch(e){ items = []; } } else items = await loadMine(true);
+    const box = document.getElementById('btPMsg'); if(!box || !pmodal) return;
     const live = items.find(i => i.state === 'live');
     const mapEl = document.getElementById('btPMap');
     if(!live){
@@ -164,12 +172,12 @@
       return;
     }
     const bits = []; if(live.distanceM != null) bits.push(live.distanceM < 1000 ? live.distanceM + ' m from school' : (live.distanceM / 1000).toFixed(1) + ' km from school'); if(live.kmh != null) bits.push(live.kmh + ' km/h');
-    box.innerHTML = '<b>' + (live.kind === 'morning' ? 'Morning pickup' : 'Evening drop') + '</b> · updated ' + ago(live.at) + (bits.length ? '<br>' + bits.join(' · ') : '');
+    box.innerHTML = (live.simulated ? '<div style="margin-bottom:6px"><span class="pill" style="background:rgba(154,106,16,.18);color:#9a6a10">DEMO · simulated bus, not real tracking</span></div>' : '') + '<b>' + (live.kind === 'morning' ? 'Morning pickup' : 'Evening drop') + '</b> · updated ' + ago(live.at) + (bits.length ? '<br>' + bits.join(' · ') : '');
     try{ await loadLeaflet(); }catch(e){ box.innerHTML += '<br>The map could not load. Please check your internet.'; return; }
     mapEl.style.display = 'block';
     if(!pmap){ pmap = L.map('btPMap').setView([live.lat, live.lng], 15); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(pmap); }
     const ll = [live.lat, live.lng];
-    if(!pbus) pbus = L.marker(ll).addTo(pmap).bindTooltip('Bus', { permanent: true, direction: 'top' }); else pbus.setLatLng(ll);
+    if(!pbus) pbus = L.marker(ll).addTo(pmap).bindTooltip(live.simulated ? 'Demo bus' : 'Bus', { permanent: true, direction: 'top' }); else pbus.setLatLng(ll);
     if(live.school && !pschool) pschool = L.circleMarker([live.school.lat, live.school.lng], { radius: 8, color: '#0b6b4f', fillOpacity: .8 }).addTo(pmap).bindTooltip('School', { permanent: true, direction: 'bottom' });
     if(!pfit){ pfit = true; const pts = [ll]; if(live.school) pts.push([live.school.lat, live.school.lng]); pmap.fitBounds(pts, { padding: [40, 40], maxZoom: 16 }); }
     setTimeout(() => { try{ pmap.invalidateSize(); }catch(e){} }, 200);

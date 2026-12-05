@@ -83,6 +83,18 @@ export const kindFor = (date) => {
   return h < 12 ? 'morning' : 'evening';
 };
 
+/** DEMO ONLY: a pretend bus driving a loop around the school, so a showcase install can show the feature with no real device.
+    Never used unless the server runs in demo mode. Always flagged simulated:true so screens can label it. */
+export const DEMO_SCHOOL = { lat: 16.5062, lng: 80.6480 };
+export function demoState(now, school) {
+  const c = school && Number.isFinite(school.lat) && Number.isFinite(school.lng) ? school : DEMO_SCHOOL;
+  const period = 5 * 60000, a = ((now % period) / period) * 2 * Math.PI;
+  const rLat = 0.011, rLng = 0.013; // roughly 1.2 km loop
+  const lat = c.lat + rLat * Math.sin(a), lng = c.lng + rLng * (Math.cos(a) - 1); // loop passes through the school gate at a=0
+  const dist = distanceM({ lat, lng }, c);
+  return { state: 'live', simulated: true, label: 'Demo bus (simulated)', kind: kindFor(new Date(now)), lat, lng, at: new Date(now).toISOString(), kmh: 24, school: c, distanceM: dist };
+}
+
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Bus live location</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
@@ -138,6 +150,7 @@ tick();setInterval(tick,10000);
 
 export function installRoutes(app, d) {
   const { sql, addonOn, checkModuleAccess, crypto, log } = d;
+  const demo = d.demo === true;
   let ready = false;
   async function ensure() {
     if (ready) return;
@@ -241,6 +254,10 @@ export function installRoutes(app, d) {
       await ensure();
       const kids = d.myStudents ? await d.myStudents(req) : [];
       const set = await settings(); const items = [], seen = new Set();
+      if (demo) { // showcase install: one pretend bus, never a real position
+        const nm = kids.length ? String(kids[0].name || '').trim() : '';
+        return res.json({ items: [Object.assign({ child: nm || 'Your child', key: 'bus' }, demoState(Date.now(), set.schoolLat != null && set.schoolLng != null ? { lat: set.schoolLat, lng: set.schoolLng } : null))] });
+      }
       for (const k of kids) {
         let ex = k.extra; if (typeof ex === 'string') { try { ex = JSON.parse(ex); } catch (e) { ex = {}; } } ex = ex || {};
         if (ex.needsTransport !== 'Yes' || !ex.transportRouteId) continue;
@@ -264,6 +281,7 @@ export function installRoutes(app, d) {
       const trips = await sql`SELECT id, route_id, kind, started_at, ended_at, end_reason, by_hand FROM bustrack_trips WHERE ended_at IS NULL OR started_at > DATE_SUB(NOW(), INTERVAL 2 DAY) ORDER BY started_at DESC LIMIT 200`;
       const now = Date.now();
       return res.json({
+        demo, sim: demo ? demoState(now, set.schoolLat != null && set.schoolLng != null ? { lat: set.schoolLat, lng: set.schoolLng } : null) : null,
         settings: set,
         buses: buses.map(b => {
           const open = trips.find(t => t.route_id === b.route_id && !t.ended_at) || null;

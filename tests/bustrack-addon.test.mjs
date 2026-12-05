@@ -136,4 +136,16 @@ on = false;
 assert.equal((await call('GET /api/bustrack/overview')).c, 403);
 assert.equal((await call('GET /api/bustrack/ingest', { query: { id, lat: '15.5', lon: '78.5' } })).c, 403);
 assert.equal((await call('GET /api/bustrack/public', { query: { t: made.b.shareCode } })).b.state, 'unknown');
+
+// ---- demo mode: a pretend, clearly-flagged bus; real installs never get one ----
+const ds = B.demoState(Date.now()); assert.equal(ds.simulated, true); assert.equal(ds.state, 'live'); assert.ok(ds.distanceM < 3000);
+assert.ok(B.distanceM(B.demoState(0), B.demoState(75000)) > 500, 'the pretend bus moves');
+assert.equal(ov.demo, false); assert.equal(ov.sim, null, 'a real install never carries a simulated bus');
+const routes2 = {}, app2 = { get: (p, f) => { routes2['GET ' + p] = f; }, post: (p, f) => { routes2['POST ' + p] = f; } };
+B.installRoutes(app2, { sql, addonOn: () => true, checkModuleAccess: async () => true, crypto, log: () => {}, myStudents: async () => [{ name: 'Demo Child' }], demo: true });
+const call2 = async (k, req) => { let out; const res = { status(c) { this.c = c; return this; }, json(b) { out = { c: this.c || 200, b }; } }; await routes2[k](Object.assign({ authUser: { id: 'u', role: 'Admin' }, query: {}, body: {} }, req), res); return out; };
+const dm = (await call2('GET /api/bustrack/mine', { authUser: { id: 'p', role: 'Parent' } })).b.items;
+assert.equal(dm.length, 1); assert.equal(dm[0].simulated, true); assert.equal(dm[0].child, 'Demo Child');
+assert.equal((await call2('GET /api/bustrack/mine', { authUser: { id: 't', role: 'Teacher' } })).b.items.length, 0, 'staff still get no parent card');
+const dov = (await call2('GET /api/bustrack/overview')).b; assert.equal(dov.demo, true); assert.equal(dov.sim.simulated, true);
 console.log('bustrack tests passed');

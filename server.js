@@ -7245,7 +7245,7 @@ async function bustrackMyStudents(req) {
   const rows = await sql.query(`SELECT id, first_name, last_name, extra FROM students WHERE id IN (${ph}) AND deleted_at IS NULL AND (status IS NULL OR LOWER(status) = 'active')`, list);
   return rows.map(r => ({ id: r.id, name: `${r.first_name || ''} ${r.last_name || ''}`.trim(), extra: r.extra }));
 }
-bustrackAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, crypto, log: console.error, myStudents: bustrackMyStudents });
+bustrackAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, crypto, log: console.error, myStudents: bustrackMyStudents, demo: DEMO_MODE });
 
 // ---------- Login ----------
 // The only place a username/password pair is ever checked now that GET
