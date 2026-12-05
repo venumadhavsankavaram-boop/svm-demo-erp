@@ -29,8 +29,9 @@ import { startVendorReporting, setStudentCounter, setKindReporter, planBlocksRol
 import * as scoutsAddon from './addons/scouts-guides.js';
 import * as followupAddon from './addons/followup-hub.js';
 import * as biometricAddon from './addons/biometric.js';
+import * as bustrackAddon from './addons/bustrack.js';
 // Optional add-ons (not part of any standard module): each one is a single file in ./addons/ and is switched on per school by the SVM EdTech Admin.
-const ADDONS = [scoutsAddon.ADDON, followupAddon.ADDON, biometricAddon.ADDON];
+const ADDONS = [scoutsAddon.ADDON, followupAddon.ADDON, biometricAddon.ADDON, bustrackAddon.ADDON];
 const addonForKv = (key) => ADDONS.find(a => a.kvKeys.includes(key));
 const addonForModule = (k) => ADDONS.find(a => a.moduleKey === k);
 const addonForScript = (f) => ADDONS.find(a => a.scripts.includes(f));
@@ -1265,6 +1266,9 @@ const PUBLIC_API_ROUTES = [
   // inside the route, same pattern as /api/vendor/admission-inquiries above.
   { path: '/api/biometric/punches', methods: ['POST'] },
   { path: '/api/biometric/users', methods: ['POST'] },
+  // Bus Live Tracking add-on: a bus's phone/device reports its position (secret device ID checked inside the route), and a parent's link page reads the bus's position only while a trip is running.
+  { path: '/api/bustrack/ingest', methods: ['GET', 'POST'] },
+  { path: '/api/bustrack/public', methods: ['GET'] },
   // Razorpay calls this itself; it is trusted only after its own signature check inside the route.
   { path: '/api/payments/webhook', methods: ['POST'] },
 ];
@@ -7229,6 +7233,7 @@ async function biometricCheckPerm(req, action) {
   return ['Principal', 'Office Assistant'].includes(role);
 }
 biometricAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, checkPerm: biometricCheckPerm, attendanceIsSingle, crypto, log: console.error, sendPush: sendPushToUser, staffUserId: getStaffUserId, once: insertNotificationEventIfNew });
+bustrackAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, crypto, log: console.error });
 
 // ---------- Login ----------
 // The only place a username/password pair is ever checked now that GET
