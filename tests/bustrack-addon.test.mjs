@@ -49,6 +49,7 @@ const sql = async (strs, ...v) => {
   if (/INSERT INTO bustrack_settings/.test(q)) { db.settings[v[0]] = v[1]; return []; }
   if (/FROM bustrack_buses WHERE token_hash/.test(q)) return db.buses.filter(b => b.token_hash === v[0]);
   if (/FROM bustrack_buses WHERE share_code/.test(q)) return db.buses.filter(b => b.share_code === v[0]);
+  if (/SELECT \* FROM bustrack_buses WHERE route_id/.test(q)) return db.buses.filter(b => b.route_id === v[0]);
   if (/SELECT share_code FROM bustrack_buses WHERE route_id/.test(q)) return db.buses.filter(b => b.route_id === v[0]);
   if (/SELECT route_id FROM bustrack_buses WHERE route_id/.test(q)) return db.buses.filter(b => b.route_id === v[0]);
   if (/SELECT route_id, label, token_hint/.test(q)) return db.buses;
@@ -64,7 +65,8 @@ const sql = async (strs, ...v) => {
   throw new Error('unexpected query: ' + q);
 };
 let on = true;
-B.installRoutes(app, { sql, addonOn: () => on, checkModuleAccess: async () => true, crypto, log: () => {} });
+const kids = {}; // who a parent login covers
+B.installRoutes(app, { sql, addonOn: () => on, checkModuleAccess: async () => true, crypto, log: () => {}, myStudents: async (req) => kids[req.authUser.id] || [] });
 const call = async (k, req) => { let out; const res = { status(c) { this.c = c; return this; }, json(b) { out = { c: this.c || 200, b }; }, type() { return this; }, set() { return this; }, send(b) { out = { c: 200, b }; } }; await routes[k](Object.assign({ authUser: { id: 'u', role: 'Admin' }, query: {}, body: {} }, req), res); return out; };
 
 // set up a bus; the device ID is returned once and stored only as a hash
@@ -76,6 +78,9 @@ const again = await call('POST /api/bustrack/bus', { body: { routeId: 'r1', labe
 assert.equal(again.b.shareCode, made.b.shareCode); assert.notEqual(again.b.deviceId, made.b.deviceId);
 assert.equal((await call('GET /api/bustrack/ingest', { query: { id: made.b.deviceId, lat: '15.5', lon: '78.5' } })).c, 401, 'old device ID refused');
 const id = again.b.deviceId;
+// the link that works without login is OFF until the school switches it on
+assert.equal((await call('GET /api/bustrack/public', { query: { t: made.b.shareCode } })).b.state, 'unknown');
+await call('POST /api/bustrack/settings', { body: { publicLink: true, autoStart: true } });
 // before any trip: parents see nothing
 assert.equal((await call('GET /api/bustrack/public', { query: { t: made.b.shareCode } })).b.state, 'idle');
 assert.equal((await call('GET /api/bustrack/public', { query: { t: 'nope' } })).b.state, 'unknown');
@@ -92,13 +97,34 @@ await call('POST /api/bustrack/trip', { body: { routeId: 'r1', action: 'stop' } 
 const after = (await call('GET /api/bustrack/public', { query: { t: made.b.shareCode } })).b;
 assert.notEqual(after.state, 'live'); assert.equal(after.lat, undefined);
 // a school location makes a morning trip end on arrival
-await call('POST /api/bustrack/settings', { body: { schoolLat: 15.48, schoolLng: 78.48, arriveM: 150, quietMin: 20, maxMin: 180, autoStart: true } });
+await call('POST /api/bustrack/settings', { body: { schoolLat: 15.48, schoolLng: 78.48, arriveM: 150, quietMin: 20, maxMin: 180, autoStart: true, publicLink: true } });
 db.trips.length = 0; db.trips.push({ id: 't9', route_id: 'r1', kind: 'morning', started_at: new Date(Date.now() - 30 * 60000), ended_at: null });
 db.buses[0].last_at = new Date(Date.now() - 20000);
 await call('GET /api/bustrack/ingest', { query: { id, lat: '15.4801', lon: '78.4801', timestamp: String(Math.floor(Date.now() / 1000)) } });
 assert.equal(db.trips.find(t => t.id === 't9').end_reason, 'arrived');
 assert.equal((await call('GET /api/bustrack/public', { query: { t: made.b.shareCode } })).b.state, 'arrived');
 // a bus still parked at school must not start a new morning trip (only meaningful before noon IST; evening is allowed to start)
+// ---- who may see a bus: only a logged-in parent whose child opted for transport on THAT route ----
+kids.pA = [{ id: 's1', name: 'Asha K', extra: { needsTransport: 'Yes', transportRouteId: 'r1' } }];
+kids.pB = [{ id: 's2', name: 'Bala R', extra: { needsTransport: 'No', transportRouteId: 'r1' } }];            // route still on the record but opted out
+kids.pC = [{ id: 's3', name: 'Chitra S', extra: { needsTransport: 'Yes', transportRouteId: 'r-other' } }];  // different, untracked route
+kids.pD = [{ id: 's4', name: 'Dev M', extra: JSON.stringify({ needsTransport: 'Yes', transportRouteId: 'r1' }) }]; // JSON text form
+kids.pE = [];                                                                                                  // no child
+await call('POST /api/bustrack/settings', { body: { publicLink: false, autoStart: true, schoolLat: 15.48, schoolLng: 78.48 } });
+db.trips.length = 0; db.buses[0].last_at = new Date(Date.now() - 20000); db.buses[0].last_lat = 15.5; db.buses[0].last_lng = 78.5;
+db.trips.push({ id: 'tlive', route_id: 'r1', kind: 'morning', started_at: new Date(Date.now() - 10 * 60000), ended_at: null });
+const mineOf = async (uid, role = 'Parent') => (await call('GET /api/bustrack/mine', { authUser: { id: uid, role } })).b.items;
+let m = await mineOf('pA'); assert.equal(m.length, 1); assert.equal(m[0].state, 'live'); assert.equal(m[0].child, 'Asha K'); assert.equal(m[0].lat, 15.5);
+assert.equal((await mineOf('pB')).length, 0, 'opted out of transport -> sees nothing');
+assert.equal((await mineOf('pC')).length, 0, 'route without tracking -> nothing');
+assert.equal((await mineOf('pD')).length, 1, 'extra stored as JSON text still works');
+assert.equal((await mineOf('pE')).length, 0, 'no child -> nothing');
+assert.equal((await mineOf('pA', 'Teacher')).length, 0, 'staff use the Transport screen, not the parent card');
+assert.equal((await call('GET /api/bustrack/public', { query: { t: made.b.shareCode } })).b.state, 'unknown', 'no-login link is off');
+// outside a trip the parent gets the state but never a position
+db.trips[0].ended_at = new Date(); db.trips[0].end_reason = 'office';
+m = await mineOf('pA'); assert.notEqual(m[0].state, 'live'); assert.equal(m[0].lat, undefined);
+db.trips.length = 0;
 // only Admin/Principal may set a bus up or change settings
 assert.equal((await call('POST /api/bustrack/bus', { authUser: { id: 't', role: 'Teacher' }, body: { routeId: 'r2' } })).c, 403);
 assert.equal((await call('POST /api/bustrack/settings', { authUser: { id: 't', role: 'Teacher' }, body: {} })).c, 403);

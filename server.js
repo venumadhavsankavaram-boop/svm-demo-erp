@@ -7233,7 +7233,19 @@ async function biometricCheckPerm(req, action) {
   return ['Principal', 'Office Assistant'].includes(role);
 }
 biometricAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, checkPerm: biometricCheckPerm, attendanceIsSingle, crypto, log: console.error, sendPush: sendPushToUser, staffUserId: getStaffUserId, once: insertNotificationEventIfNew });
-bustrackAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, crypto, log: console.error });
+// The students a signed-in parent/student login covers (the child linked to the login, plus brothers/sisters on a family login).
+async function bustrackMyStudents(req) {
+  const u = (await sql`SELECT linked_student_id, sibling_ids FROM users WHERE id = ${req.authUser.id}`)[0];
+  if (!u) return [];
+  const ids = new Set();
+  if (u.linked_student_id) ids.add(String(u.linked_student_id));
+  if (await siblingsEnabled()) parseSibs(u.sibling_ids).forEach(x => ids.add(x));
+  const list = Array.from(ids); if (!list.length) return [];
+  const ph = list.map((_, i) => `$${i + 1}`).join(', ');
+  const rows = await sql.query(`SELECT id, first_name, last_name, extra FROM students WHERE id IN (${ph}) AND deleted_at IS NULL AND (status IS NULL OR LOWER(status) = 'active')`, list);
+  return rows.map(r => ({ id: r.id, name: `${r.first_name || ''} ${r.last_name || ''}`.trim(), extra: r.extra }));
+}
+bustrackAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, crypto, log: console.error, myStudents: bustrackMyStudents });
 
 // ---------- Login ----------
 // The only place a username/password pair is ever checked now that GET

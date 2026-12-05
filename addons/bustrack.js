@@ -17,7 +17,7 @@ export const ADDON = {
   scripts: ['92-bustrack.js'],
 };
 
-export const DEFAULTS = { arriveM: 150, quietMin: 20, maxMin: 180, autoStart: true };
+export const DEFAULTS = { arriveM: 150, quietMin: 20, maxMin: 180, autoStart: true, publicLink: false };
 
 /* ---------- pure helpers (unit-tested) ---------- */
 export const sha = (crypto, s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -158,6 +158,7 @@ export function installRoutes(app, d) {
       schoolLng: m.schoolLng != null && m.schoolLng !== '' ? Number(m.schoolLng) : null,
       arriveM: num(m.arriveM, DEFAULTS.arriveM), quietMin: num(m.quietMin, DEFAULTS.quietMin), maxMin: num(m.maxMin, DEFAULTS.maxMin),
       autoStart: m.autoStart == null ? DEFAULTS.autoStart : m.autoStart === '1',
+      publicLink: m.publicLink === '1',
     };
   };
   const putSet = async (k, v) => { await sql`INSERT INTO bustrack_settings (k, v) VALUES (${k}, ${String(v)}) ON DUPLICATE KEY UPDATE v = VALUES(v)`; };
@@ -204,24 +205,55 @@ export function installRoutes(app, d) {
   app.get('/api/bustrack/ingest', ingest);
   app.post('/api/bustrack/ingest', ingest);
 
-  /* What a parent sees. Public route; the link code is the key. */
+  /* The state of one bus right now, ending a trip that has gone quiet or run too long. Used by every screen that shows a bus. */
+  async function liveState(bus, set) {
+    const now = Date.now();
+    const trip = await openTrip(bus.route_id);
+    if (trip && bus.last_at && (now - new Date(bus.last_at).getTime()) > set.quietMin * 60000) { await endTrip(trip, 'quiet'); return publicState(bus, null, set, now); }
+    if (trip && (now - new Date(trip.started_at).getTime()) > set.maxMin * 60000) { await endTrip(trip, 'time'); return publicState(bus, null, set, now); }
+    let shown = trip;
+    if (!shown) { const t = (await sql`SELECT * FROM bustrack_trips WHERE route_id = ${bus.route_id} ORDER BY started_at DESC LIMIT 1`)[0]; shown = t && t.ended_at && (now - new Date(t.ended_at).getTime()) < 30 * 60000 ? t : null; }
+    return publicState(bus, shown, set, now);
+  }
+
+  /* What a parent sees by link. This route works only when the school has switched "link without login" on (it is OFF by default,
+     because anyone holding such a link could watch the bus). The normal way is /api/bustrack/mine below. */
   app.get('/api/bustrack/public', async (req, res) => {
     try {
       if (!addonOn(ADDON.id)) return res.json({ state: 'unknown' });
       await ensure();
+      const set = await settings();
+      if (!set.publicLink) return res.json({ state: 'unknown' });
       const code = String(req.query.t || '');
       const bus = code ? (await sql`SELECT * FROM bustrack_buses WHERE share_code = ${code}`)[0] : null;
       if (!bus) return res.json({ state: 'unknown' });
-      const set = await settings();
-      const trip = await openTrip(bus.route_id);
-      if (trip && bus.last_at && (Date.now() - new Date(bus.last_at).getTime()) > set.quietMin * 60000) { await endTrip(trip, 'quiet'); return res.json(publicState(bus, null, set, Date.now())); }
-      if (trip && (Date.now() - new Date(trip.started_at).getTime()) > set.maxMin * 60000) { await endTrip(trip, 'time'); return res.json(publicState(bus, null, set, Date.now())); }
-      let shown = trip;
-      if (!shown) { const t = (await sql`SELECT * FROM bustrack_trips WHERE route_id = ${bus.route_id} ORDER BY started_at DESC LIMIT 1`)[0]; shown = t && t.ended_at && (Date.now() - new Date(t.ended_at).getTime()) < 30 * 60000 ? t : null; }
-      return res.json(publicState(bus, shown, set, Date.now()));
+      return res.json(await liveState(bus, set));
     } catch (e) { return fail(res, e, 'public'); }
   });
-  app.get('/track/:code', (req, res) => { res.set('Cache-Control', 'no-store'); res.type('html').send(PAGE); });
+
+  /* A signed-in parent (or student) sees only the bus of a child who has opted for transport: the student's record says
+     "needs transport" AND has a route. A family with no transport child gets an empty list and the app shows nothing. */
+  app.get('/api/bustrack/mine', async (req, res) => {
+    try {
+      if (!addonOn(ADDON.id)) return res.json({ items: [] });
+      const role = req.authUser && req.authUser.role;
+      if (role !== 'Parent' && role !== 'Student') return res.json({ items: [] });
+      await ensure();
+      const kids = d.myStudents ? await d.myStudents(req) : [];
+      const set = await settings(); const items = [], seen = new Set();
+      for (const k of kids) {
+        let ex = k.extra; if (typeof ex === 'string') { try { ex = JSON.parse(ex); } catch (e) { ex = {}; } } ex = ex || {};
+        if (ex.needsTransport !== 'Yes' || !ex.transportRouteId) continue;
+        const bus = (await sql`SELECT * FROM bustrack_buses WHERE route_id = ${String(ex.transportRouteId)}`)[0];
+        if (!bus) continue;
+        const st = await liveState(bus, set);
+        items.push(Object.assign({ child: String(k.name || '').trim(), key: seen.has(bus.route_id) ? 'dup' : 'bus' }, st));
+        seen.add(bus.route_id);
+      }
+      return res.json({ items });
+    } catch (e) { return fail(res, e, 'mine'); }
+  });
+  app.get('/track/:code', (req, res) => { res.set('Cache-Control', 'no-store'); res.type('html').send(PAGE); }); // the page itself holds nothing private; /api/bustrack/public decides what it may show
 
   /* Office screens (Transport > Live Tracking). */
   app.get('/api/bustrack/overview', async (req, res) => {
@@ -280,7 +312,7 @@ export function installRoutes(app, d) {
       await putSet('schoolLat', lat == null ? '' : lat); await putSet('schoolLng', lng == null ? '' : lng);
       const clamp = (v, lo, hi, dflt) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : dflt; };
       await putSet('arriveM', clamp(b.arriveM, 30, 1000, DEFAULTS.arriveM)); await putSet('quietMin', clamp(b.quietMin, 5, 60, DEFAULTS.quietMin));
-      await putSet('maxMin', clamp(b.maxMin, 30, 360, DEFAULTS.maxMin)); await putSet('autoStart', b.autoStart === false ? '0' : '1');
+      await putSet('maxMin', clamp(b.maxMin, 30, 360, DEFAULTS.maxMin)); await putSet('autoStart', b.autoStart === false ? '0' : '1'); await putSet('publicLink', b.publicLink === true ? '1' : '0');
       return res.json({ ok: true, settings: await settings() });
     } catch (e) { return fail(res, e, 'settings'); }
   });
