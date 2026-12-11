@@ -46,7 +46,7 @@ export const DEFAULT_WEIGHTS = { results: 35, visits: 25, survey: 20, record: 20
 export const DEFAULT_SETTINGS = {
   visits: true, survey: true, record: true, ranking: false,
   weights: DEFAULT_WEIGHTS, minResponses: 10, minClassNo: 6,
-  term: 'Term 1', surveyOpen: false, trainingTarget: 50,
+  term: 'Term 1', surveyOpen: false, trainingTarget: 50, yearStart: '', yearLabel: '',
 };
 const MAX = { text: 600, title: 160, label: 40 };
 
@@ -91,8 +91,21 @@ export function normalizeSettings(raw) {
     minClassNo: Number.isInteger(minC) && minC >= 0 && minC <= 12 ? minC : DEFAULT_SETTINGS.minClassNo,
     term: clean(s.term, MAX.label) || DEFAULT_SETTINGS.term,
     surveyOpen: s.surveyOpen === true,
+    yearStart: isIsoDate(s.yearStart) ? s.yearStart : '', yearLabel: clean(s.yearLabel, MAX.label),
     trainingTarget: Number.isInteger(Number(s.trainingTarget)) && Number(s.trainingTarget) >= 5 && Number(s.trainingTarget) <= 200 ? Number(s.trainingTarget) : DEFAULT_SETTINGS.trainingTarget,
   };
+}
+
+/** The appraisal year a profile counts: visits, training and feedback from this window only, so last year's figures never leak in.
+ *  Set in Settings; until then it is the school year starting 1 June (the usual Indian school year). */
+export function appraisalYear(set, today) {
+  const t = isIsoDate(today) ? today : new Date().toISOString().slice(0, 10);
+  const y = Number(t.slice(0, 4)), m = Number(t.slice(5, 7));
+  const sy = m >= 6 ? y : y - 1;
+  const start = set && set.yearStart ? set.yearStart : `${sy}-06-01`;
+  const sY = Number(start.slice(0, 4));
+  const label = (set && set.yearLabel) || `${sY}-${String((sY + 1) % 100).padStart(2, '0')}`;
+  return { start, label };
 }
 
 /* ---------- class visits ---------- */
@@ -207,6 +220,7 @@ export function installRoutes(app, d) {
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, voided TINYINT(1) NOT NULL DEFAULT 0, INDEX idx_apt_staff (staff_id))`;
     await sql`CREATE TABLE IF NOT EXISTS appraisal_plans (id VARCHAR(40) PRIMARY KEY, staff_id VARCHAR(191) NOT NULL, year_label VARCHAR(40), strengths TEXT, focus TEXT, actions TEXT, written_by VARCHAR(200),
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, acknowledged_at DATETIME, INDEX idx_app_staff (staff_id))`;
+    try { await sql`ALTER TABLE appraisal_survey_answers ADD COLUMN year_label VARCHAR(40) NULL`; } catch (_) { /* column already there */ }
     ready = true;
   }
   const rnd = (n) => crypto.randomBytes(n).toString('hex');
@@ -366,13 +380,13 @@ export function installRoutes(app, d) {
         throw e;
       }
       // the answer row carries NO student, NO time and NO class - it cannot be matched back to the "done" row above
-      await sql`INSERT INTO appraisal_survey_answers (id, term, teacher_id, subject, answers) VALUES (${'sa_' + rnd(8)}, ${set.term}, ${String(b.teacherId)}, ${String(b.subject)}, ${answers.join('')})`;
+      await sql`INSERT INTO appraisal_survey_answers (id, term, teacher_id, subject, answers, year_label) VALUES (${'sa_' + rnd(8)}, ${set.term}, ${String(b.teacherId)}, ${String(b.subject)}, ${answers.join('')}, ${appraisalYear(set, todayStr()).label})`;
       return res.json({ ok: true });
     } catch (e) { return fail(res, e, 'survey submit'); }
   });
-  const surveyFor = async (teacherId, term, set) => {
-    const rows = term ? await sql`SELECT answers FROM appraisal_survey_answers WHERE teacher_id = ${teacherId} AND term = ${term}`
-      : await sql`SELECT answers FROM appraisal_survey_answers WHERE teacher_id = ${teacherId}`;
+  const surveyFor = async (teacherId, label, set) => {
+    // rows saved before the year label existed (NULL) count as the current year
+    const rows = await sql`SELECT answers FROM appraisal_survey_answers WHERE teacher_id = ${teacherId} AND (year_label = ${label} OR year_label IS NULL)`;
     return aggregateSurvey(rows.map(r => ({ answers: String(r.answers).split('') })), set.minResponses);
   };
 
@@ -433,21 +447,22 @@ export function installRoutes(app, d) {
       const set = await settings();
       const wanted = c.all ? null : (c.staffId ? [c.staffId] : []);
       if (wanted && !wanted.length) return res.json({ settings: set, people: {}, ranking: false });
+      const yr = appraisalYear(set, todayStr());
       const staff = await sql`SELECT id FROM staff`;
       const ids = (wanted || staff.map(s => String(s.id)));
       const people = {};
       for (const id of ids) {
-        const visits = (await sql`SELECT * FROM appraisal_visits WHERE staff_id = ${id}`).map(r => ({ observerId: r.observer_id, voided: !!r.voided, ratings: JSON.parse(r.ratings || '{}') }));
-        const training = await sql`SELECT hours FROM appraisal_training WHERE staff_id = ${id} AND voided = 0`;
+        const visits = (await sql`SELECT * FROM appraisal_visits WHERE staff_id = ${id} AND visit_date >= ${yr.start}`).map(r => ({ observerId: r.observer_id, voided: !!r.voided, ratings: JSON.parse(r.ratings || '{}') }));
+        const training = await sql`SELECT hours FROM appraisal_training WHERE staff_id = ${id} AND voided = 0 AND attended_on >= ${yr.start}`;
         const plan = (await sql`SELECT id, year_label, strengths, focus, actions, written_by, created_at, acknowledged_at FROM appraisal_plans WHERE staff_id = ${id} ORDER BY created_at DESC LIMIT 1`)[0] || null;
         people[id] = {
           visits: set.visits ? aggregateVisits(visits) : null,
-          survey: set.survey ? await surveyFor(id, '', set) : null,
+          survey: set.survey ? await surveyFor(id, yr.label, set) : null,
           trainingHours: training.reduce((a, r) => a + Number(r.hours || 0), 0),
           plan: plan ? { id: plan.id, year: plan.year_label, strengths: plan.strengths, focus: plan.focus, actions: plan.actions, by: plan.written_by, at: plan.created_at, acknowledgedAt: plan.acknowledged_at || null } : null,
         };
       }
-      return res.json({ settings: set, people, ranking: set.ranking && canSeeRanking(c.role) });
+      return res.json({ settings: set, year: yr, people, ranking: set.ranking && canSeeRanking(c.role) });
     } catch (e) { return fail(res, e, 'summary'); }
   });
   app.get('/api/appraisal/training', async (req, res) => {

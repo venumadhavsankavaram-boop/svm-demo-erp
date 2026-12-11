@@ -95,7 +95,7 @@
   async function load(){
     css();
     const [cfg, sum] = await Promise.all([get('/api/appraisal/settings'), get('/api/appraisal/summary')]);
-    S.settings = sum.settings || cfg.settings; S.people = sum.people || {}; S.ranking = !!sum.ranking;
+    S.settings = sum.settings || cfg.settings; S.people = sum.people || {}; S.ranking = !!sum.ranking; S.year = sum.year || { start: '', label: '' };
     S.questions = cfg.questions || []; S.rubric = cfg.rubric || []; S.answerWords = cfg.answerWords || {}; S.ratingWords = cfg.ratingWords || {};
     await ensureMarks();
     S.rows = new Map(); S.growth = new Map();
@@ -144,8 +144,9 @@
     const growthWords = window.TeacherGrowthCalc ? window.TeacherGrowthCalc.words(P.growth) : '';
     const st = staffs().find(s => s.id === id);
     const weightLine = c.used.map(u => `${esc(u.label)} ${u.share}%`).join(' · ');
-    return `<h2 style="margin:0">${esc(nameOf(st))}</h2><div class="tga-hint">${esc((st && st.designation) || '')}${st && st.department ? ' · ' + esc(st.department) : ''}</div>
+    return `<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding-right:28px"><h2 style="margin:0">${esc(nameOf(st))}</h2><button class="btn btn-ghost btn-sm" onclick="AP.print()">🖨 Print</button></div><div class="tga-hint">${esc((st && st.designation) || '')}${st && st.department ? ' · ' + esc(st.department) : ''}</div>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:6px 0">${bandPill(c.band)}<b style="font-size:1.6rem">${c.score == null ? '—' : Math.round(c.score)}</b><span class="tga-hint" style="margin:0">${esc(c.basis)}${c.left.length ? ' · not yet measured: ' + esc(c.left.map(l => l.label.toLowerCase()).join(', ')) : ''}</span></div>
+      <div class="tga-hint" style="margin:0 0 6px">Counting visits, feedback and training of the school year <b>${esc(S.year.label)}</b> (from ${dmy(S.year.start)}).</div>
       <div class="tga-note">This profile is for support and growth, not for ranking people. ${c.used.length ? 'How the score is made: ' + weightLine + '.' : ''}</div>
       <div class="tga-parts">
         ${partCard(C().LABELS.results, P.results.score, [esc(P.results.note), P.row ? `Marks average ${P.row.avgPct}% (${P.row.delta >= 0 ? '+' : ''}${P.row.delta} against the same subject elsewhere in the school)` : '', esc(growthWords)].filter(Boolean))}
@@ -235,6 +236,8 @@
       <h4 style="margin-top:14px">How much each part counts</h4><p class="tga-hint">Research on teacher evaluation found that putting too much weight on test marks makes the result unstable. The starting values keep marks at about one third. Only the parts in use are counted, so these numbers do not have to add to 100.</p>
       <div class="tga-row"><div class="f-field"><label>Results (marks and progress)</label><input type="number" id="apWr" min="0" max="100" value="${w.results}"></div><div class="f-field"><label>Class visits</label><input type="number" id="apWv" min="0" max="100" value="${w.visits}"></div>
       <div class="f-field"><label>Student feedback</label><input type="number" id="apWs" min="0" max="100" value="${w.survey}"></div><div class="f-field"><label>Professional record</label><input type="number" id="apWc" min="0" max="100" value="${w.record}"></div></div>
+      <h4 style="margin-top:14px">School year counted in every profile</h4><p class="tga-hint">Visits, training hours and student feedback are counted only from this school year, so last year's figures never mix in. Change it when the new school year starts.</p>
+      <div class="tga-row"><div class="f-field"><label>Year name (e.g. 2026-27)</label><input id="apYl" maxlength="40" value="${esc(S.year.label)}"></div><div class="f-field"><label>Year starts on</label><input type="date" id="apYs" value="${esc(S.year.start)}"></div></div>
       <h4 style="margin-top:14px">Feedback and training</h4>
       <div class="tga-row"><div class="f-field"><label>Current term (labels visits and feedback)</label><input id="apTerm" maxlength="40" value="${esc(s.term)}"></div><div class="f-field"><label>Answers needed before a teacher's result shows (5 to 50)</label><input type="number" id="apMin" min="5" max="50" value="${s.minResponses}"></div>
       <div class="f-field"><label>Feedback starts from class number</label><input type="number" id="apCls" min="0" max="12" value="${s.minClassNo}"></div><div class="f-field"><label>Training hours expected in a year</label><input type="number" id="apTgt" min="5" max="200" value="${s.trainingTarget}"></div></div>
@@ -297,6 +300,14 @@
   /* ---------- actions ---------- */
   const AP = window.AP = {
     close: id => closeOverlay(id),
+    print(){
+      const box = $('apOv') && $('apOv').querySelector('.tga-box'); if(!box) return;
+      const c = box.cloneNode(true); c.querySelectorAll('button, textarea, .tga-x').forEach(n => n.remove());
+      const w = window.open('', '_blank'); if(!w){ toast('Allow pop-ups to print.'); return; }
+      const sch = (typeof schoolInfo !== 'undefined' && schoolInfo && schoolInfo.name) ? schoolInfo.name : '';
+      w.document.write('<!doctype html><html><head><meta charset="utf-8"><title>Teacher profile</title><style>' + ((document.getElementById('tgaCss') || {}).textContent || '') + 'body{font-family:system-ui,Arial,sans-serif;color:#1a1530;margin:18px}.tga-box{max-width:none;box-shadow:none;padding:0}.tga-parts{grid-template-columns:repeat(2,1fr)}.tga-card,.tga-part{break-inside:avoid}</style></head><body><div style="font-size:.8rem;color:#666;margin-bottom:6px">' + esc(sch) + ' · Teacher profile · printed ' + dmy(today()) + '</div>' + c.innerHTML + '<p style="font-size:.72rem;color:#666;margin-top:16px">Confidential. For support and professional growth, not for ranking people.</p></body></html>');
+      w.document.close(); setTimeout(() => { try{ w.focus(); w.print(); }catch(e){} }, 400);
+    },
     tab: t => { S.tab = t; paintManager(); },
     open: id => openProfile(id, false),
     visitForm, visitSubjects, saveVisit, planForm,
@@ -321,7 +332,7 @@
       const n = id => Number($(id).value);
       try{
         await put('/api/appraisal/settings', { visits: $('apSwV').checked, survey: $('apSwS').checked, record: $('apSwR').checked, ranking: $('apSwK').checked,
-          weights: { results: n('apWr'), visits: n('apWv'), survey: n('apWs'), record: n('apWc') }, term: $('apTerm').value, minResponses: n('apMin'), minClassNo: n('apCls'), trainingTarget: n('apTgt') });
+          weights: { results: n('apWr'), visits: n('apWv'), survey: n('apWs'), record: n('apWc') }, term: $('apTerm').value, yearLabel: $('apYl').value, yearStart: $('apYs').value, minResponses: n('apMin'), minClassNo: n('apCls'), trainingTarget: n('apTgt') });
         toast('Settings saved.'); await load(); paintManager();
       }catch(e){ toast(e.message); }
     },

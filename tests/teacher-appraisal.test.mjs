@@ -58,7 +58,7 @@ function makeDb() {
     let q = strings[0]; for (let i = 0; i < vals.length; i++) q += '?' + strings[i + 1];
     q = q.replace(/\s+/g, ' ').trim();
     let m;
-    if (/^CREATE TABLE/i.test(q)) return [];
+    if (/^(CREATE TABLE|ALTER TABLE)/i.test(q)) return [];
     const upsert = /ON DUPLICATE KEY UPDATE/i.test(q); q = q.replace(/ ON DUPLICATE KEY UPDATE.*$/i, '');
     if ((m = /^INSERT INTO (\w+) \(([^)]+)\) VALUES \((.+)\)$/i.exec(q))) {
       const cols = m[2].split(',').map(s => s.trim()); const tokens = m[3].split(',').map(s => s.trim()); let vi = 0; const row = {};
@@ -76,7 +76,10 @@ function makeDb() {
     if ((m = /^SELECT (.+?) FROM (\w+)(?: WHERE (.+?))?(?: ORDER BY .+?)?(?: LIMIT \d+)?$/i.exec(q))) {
       let out = rows(m[2]).slice(); let vi = 0;
       (m[3] ? m[3].split(/ AND /i) : []).forEach(c => {
-        const mm = /^(\w+) = (\?|0)$/.exec(c.trim()); const col = mm[1]; const val = mm[2] === '?' ? vals[vi++] : 0;
+        c = c.trim(); let mm;
+        if ((mm = /^\((\w+) = \? OR \w+ IS NULL\)$/.exec(c))) { const val = vals[vi++]; out = out.filter(r => r[mm[1]] == null || String(r[mm[1]]) === String(val)); return; }
+        if ((mm = /^(\w+) >= \?$/.exec(c))) { const val = vals[vi++]; out = out.filter(r => String(r[mm[1]]).slice(0, 10) >= String(val)); return; }
+        mm = /^(\w+) = (\?|0)$/.exec(c); const col = mm[1]; const val = mm[2] === '?' ? vals[vi++] : 0;
         out = out.filter(r => String(r[col]) === String(val));
       });
       return out;
@@ -181,7 +184,8 @@ const run = async () => {
     const e = boot(); await openSurvey(e);
     await call(e.routes, 'POST /api/appraisal/survey/submit', { user: U.s1, body: { studentId: 'k1', teacherId: 't1', subject: 'Maths', answers: [4, 4, 3, 3, 4, 4, 3, 3] } });
     const a = e.sql.t.appraisal_survey_answers[0];
-    assert.deepEqual(Object.keys(a).sort(), ['answers', 'id', 'subject', 'teacher_id', 'term']);
+    assert.deepEqual(Object.keys(a).sort(), ['answers', 'id', 'subject', 'teacher_id', 'term', 'year_label']);
+    assert.equal(a.year_label, '2026-27', 'only the school year is kept, never a date');
     assert.ok(!JSON.stringify(a).includes('k1') && !JSON.stringify(a).includes('u-s1'), 'no student identity in the answer row');
     assert.equal(typeof e.sql.t.appraisal_survey_done[0].day, 'string', 'the "done" row keeps a date only');
   });
@@ -229,6 +233,22 @@ const run = async () => {
     const e = boot({ override: { staff_appraisal: { view: false } } });
     assert.equal((await call(e.routes, 'GET /api/appraisal/summary', { user: U.t1 })).code, 403);
     assert.equal((await call(e.routes, 'GET /api/appraisal/summary', { user: U.admin })).code, 200);
+  });
+  t('appraisal year: last year\'s visits, training and feedback do not count in this year\'s profile', async () => {
+    const e = boot();
+    assert.deepEqual(A.appraisalYear({}, '2026-12-10'), { start: '2026-06-01', label: '2026-27' });
+    assert.deepEqual(A.appraisalYear({}, '2027-03-05'), { start: '2026-06-01', label: '2026-27' });
+    assert.deepEqual(A.appraisalYear({ yearStart: '2026-04-01', yearLabel: 'AY 26' }, '2026-12-10'), { start: '2026-04-01', label: 'AY 26' });
+    const t = e.sql.t;
+    t.appraisal_visits = [{ id: 'old', staff_id: 't1', observer_id: 'o1', visit_date: '2025-09-01', ratings: JSON.stringify({ planning: 1, explain: 1, engage: 1, manage: 1, notebooks: 1, aids: 1 }), voided: 0 }];
+    t.appraisal_training = [{ id: 'x', staff_id: 't1', hours: 30, attended_on: '2025-10-01', voided: 0 }, { id: 'y', staff_id: 't1', hours: 6, attended_on: '2026-09-01', voided: 0 }];
+    t.appraisal_survey_answers = [];
+    for (let i = 0; i < 10; i++) t.appraisal_survey_answers.push({ id: 'o' + i, term: 'Term 1', teacher_id: 't1', subject: 'Maths', answers: '11111111', year_label: '2025-26' });
+    const p = (await call(e.routes, 'GET /api/appraisal/summary', { user: U.principal })).body;
+    assert.equal(p.year.label, '2026-27');
+    assert.equal(p.people.t1.visits.visits, 0, 'last year\'s visit is not counted');
+    assert.equal(p.people.t1.trainingHours, 6, 'only this year\'s hours');
+    assert.equal(p.people.t1.survey.n, 0, 'last year\'s feedback is not counted');
   });
   for (const [name, fn] of results) { try { await fn(); console.log('  ok   ' + name); } catch (e) { console.error('  FAIL ' + name + '\n       ' + e.message); process.exitCode = 1; } }
 };
