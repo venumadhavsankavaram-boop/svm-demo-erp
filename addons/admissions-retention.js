@@ -235,6 +235,8 @@ export function callStatus(latest, today) {
 /* =================================================================================================================== */
 export function installRoutes(app, d) {
   const { sql, addonOn, crypto, log, myStudents, getRoleOverride, auditNote, today } = d;
+  /* Admin Tools > Parent portal switches (referral card, survey card). Off by default; callers that pass nothing keep everything on. */
+  const portalFlag = d.portalFlag || (async () => true);
   let ready = false;
   async function ensure() {
     if (ready) return;
@@ -548,7 +550,7 @@ export function installRoutes(app, d) {
       if (!req.authUser) return res.status(401).json({ error: 'Please sign in.' });
       if (!addonOn(ADDON.id)) return closed(res);
       await ensure();
-      if (req.authUser.role !== 'Parent') return res.json({ items: [] });
+      if (req.authUser.role !== 'Parent' || !(await portalFlag('parent', 'referral'))) return res.json({ items: [] });
       const kids = await myStudents(req), out = [];
       for (const k of kids.slice(0, 1)) { const s = (await sql`SELECT id, status FROM students WHERE id = ${k.id}`)[0]; if (s && String(s.status || 'Active') === 'Active') out.push({ name: k.name, code: await codeFor(k.id) }); }
       return res.json({ items: out });
@@ -583,7 +585,7 @@ export function installRoutes(app, d) {
       if (!req.authUser) return res.status(401).json({ error: 'Please sign in.' });
       if (!addonOn(ADDON.id)) return res.json({ open: false });
       await ensure();
-      if (req.authUser.role !== 'Parent') return res.json({ open: false });
+      if (req.authUser.role !== 'Parent' || !(await portalFlag('parent', 'survey'))) return res.json({ open: false });
       const set = await settings(); if (!set.surveyOpen) return res.json({ open: false });
       const done = await sql`SELECT 1 AS x FROM adr_survey_done WHERE term = ${set.term} AND user_id = ${String(req.authUser.id)}`;
       return res.json({ open: true, term: set.term, answered: done.length > 0, questions: SURVEY_QUESTIONS, answerWords: ANSWER_WORDS });
@@ -595,6 +597,7 @@ export function installRoutes(app, d) {
       if (!addonOn(ADDON.id)) return closed(res);
       await ensure();
       if (req.authUser.role !== 'Parent') return res.status(403).json({ error: 'Only a parent login can answer this survey.' });
+      if (!(await portalFlag('parent', 'survey'))) return res.status(403).json({ error: 'The survey is not switched on for the parent portal.' });
       if (!noImpersonation(req, res)) return;
       const set = await settings(); if (!set.surveyOpen) return res.status(400).json({ error: 'The survey is not open now.' });
       const answers = validateSurveyAnswers((req.body || {}).answers); if (!answers) return res.status(400).json({ error: 'Please answer every question.' });

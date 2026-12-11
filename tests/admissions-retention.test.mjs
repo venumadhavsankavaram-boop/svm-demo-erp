@@ -116,11 +116,11 @@ const call = async (routes, key, { user, params = {}, query = {}, body = {} }) =
 const U = { admin: { id: 'u-a', role: 'Admin', name: 'Venu' }, principal: { id: 'u-p', role: 'Principal', name: 'Principal' }, clerk: { id: 'u-c', role: 'Office Assistant', name: 'Clerk' },
   teacher: { id: 'u-t', role: 'Teacher', name: 'Teacher' }, parent: { id: 'u-par', role: 'Parent', name: 'Parent' }, imp: { id: 'u-a', role: 'Admin', name: 'Venu', impersonatedBy: 'x' } };
 /* `answers` maps a regex to the rows a query returns; every query is recorded */
-function boot({ on = true, override, answers = [], kids = [{ id: 'k1', name: 'Kid' }] } = {}) {
+function boot({ on = true, override, answers = [], kids = [{ id: 'k1', name: 'Kid' }], flags } = {}) {
   const log = [];
   const sql = async (strings, ...vals) => { const text = strings.join('?'); log.push({ text, vals }); const hit = answers.find(([re]) => re.test(text)); const v = hit ? hit[1] : []; return typeof v === 'function' ? v(vals) : v; };
   const { app, routes } = makeApp(); const audits = [];
-  A.installRoutes(app, { sql, addonOn: () => on, crypto, log() {}, today: () => '2026-12-11', myStudents: async () => kids, getRoleOverride: async () => override, auditNote: async (...a) => { audits.push(a); } });
+  A.installRoutes(app, { sql, addonOn: () => on, portalFlag: flags ? async (a, k) => flags[k] === true : undefined, crypto, log() {}, today: () => '2026-12-11', myStudents: async () => kids, getRoleOverride: async () => override, auditNote: async (...a) => { audits.push(a); } });
   return { routes, log, audits };
 }
 const run = async () => {
@@ -228,6 +228,15 @@ const run = async () => {
     const e = boot({ answers: [[/SELECT k, v FROM adr_settings/, [{ k: 'capacity', v: '{"5th":40}' }, { k: 'lastYear', v: '{"5th":35}' }]], [/GROUP BY class_name/, [{ class_name: '5th', n: 38 }]], [/FROM adr_strength WHERE year_label/, []]] });
     const r = await call(e.routes, 'GET /api/retention/strength', { user: U.principal }); const row = r.body.rows.find(x => x.className === '5th');
     assert.equal(row.current, 38); assert.equal(row.seatsLeft, 2); assert.equal(row.lastYear, 35); assert.equal(row.change, 3); assert.equal(r.body.year, '2026-27');
+  });
+  t('parent cards stay closed until the school switches them on in Admin Tools, and the server enforces it', async () => {
+    const off = boot({ flags: {}, answers: [[/SELECT k, v FROM adr_settings/, [{ k: 'surveyOpen', v: 'true' }]], [/SELECT id, status FROM students/, [{ id: 'k1', status: 'Active' }]]] });
+    assert.deepEqual((await call(off.routes, 'GET /api/retention/my-referral', { user: U.parent })).body.items, []);
+    assert.equal((await call(off.routes, 'GET /api/retention/survey/open', { user: U.parent })).body.open, false);
+    assert.equal((await call(off.routes, 'POST /api/retention/survey/submit', { user: U.parent, body: { answers: [4, 3, 4, 3, 4, 3, 4, 3] } })).code, 403);
+    const on = boot({ flags: { referral: true, survey: true }, answers: [[/SELECT k, v FROM adr_settings/, [{ k: 'surveyOpen', v: 'true' }]], [/SELECT id, status FROM students/, [{ id: 'k1', status: 'Active' }]], [/SELECT code FROM adr_referral_codes/, [{ code: 'REF-ABCDEF' }]]] });
+    assert.equal((await call(on.routes, 'GET /api/retention/my-referral', { user: U.parent })).body.items[0].code, 'REF-ABCDEF');
+    assert.equal((await call(on.routes, 'GET /api/retention/survey/open', { user: U.parent })).body.open, true);
   });
   for (const [name, fn] of results) { try { await fn(); console.log('  ok   ' + name); } catch (e) { console.error('  FAIL ' + name + '\n       ' + e.stack.split('\n').slice(0, 3).join('\n       ')); process.exitCode = 1; } }
 };
