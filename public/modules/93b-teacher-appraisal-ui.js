@@ -251,9 +251,9 @@
   }
   async function mount(el){
     css();
-    el.innerHTML = '<div class="ap-wrap"><p class="ap-hint">Loading teacher profiles…</p></div>';
+    S.loaded = false; el.innerHTML = '<div class="ap-wrap"><p class="ap-hint">Loading teacher profiles…</p></div>';
     try{ await load(); }catch(e){ el.innerHTML = `<div class="ap-card"><b>Teacher Profiles &amp; Growth</b><p class="ap-hint">${esc(e.message)}</p></div>`; return; }
-    el.id = 'apHost'; paintManager();
+    paintManager();
   }
 
   /* ---------- forms ---------- */
@@ -343,17 +343,25 @@
     }catch(e){ toast(e.message); }
   };
 
-  /* ---------- Staff -> Reports: add the section for managers ---------- */
+  /* ---------- Staff -> Teacher Growth (its own page) ---------- */
+  const canOpenPage = () => { try{ return getRoleViews(currentUser.role).includes('staff_appraisal'); }catch(e){ return isMgr(); } };
+  window.initAppraisalView = function(){
+    const v = $('view-staffappraisal'); if(!v) return;
+    css();
+    v.innerHTML = '<div class="page-head" style="margin-bottom:6px"><h2 style="margin:0">🌱 Teacher Profiles &amp; Growth</h2><p class="ap-hint">Results and progress, class visits, student feedback, training and growth plans, in one profile per teacher. For support and growth, not for ranking people.</p></div><div id="apHost"></div>';
+    mount($('apHost'));
+  };
+  /* Staff -> Reports keeps one small link to the page */
   function wrapReports(){
     if(typeof window.renderStaffReportsTab !== 'function' || window.renderStaffReportsTab.__ap) return;
     const o = window.renderStaffReportsTab;
     window.renderStaffReportsTab = function(body){
       const r = o.apply(this, arguments);
       try{
-        if(body && (isMgr() || window.__apAll)){
-          let h = body.querySelector('#apMount'); if(!h){ h = document.createElement('div'); h.id = 'apMount'; h.style.marginTop = '24px'; body.appendChild(h); }
-          h.innerHTML = '<div style="background:rgba(47,111,237,.08);border-left:5px solid #2f6fed;border-radius:10px;padding:10px 16px;margin-bottom:12px"><h3 style="margin:0;font-family:\'Baloo 2\',cursive;color:#2f6fed">Teacher Profiles &amp; Growth</h3></div><div id="apHostBox"></div>';
-          const box = h.querySelector('#apHostBox'); box.id = 'apHost'; mount(box);
+        if(body && canOpenPage() && !body.querySelector('#apLink')){
+          const h = document.createElement('div'); h.id = 'apLink'; h.style.marginTop = '18px';
+          h.innerHTML = '<div class="ap-banner" style="margin:0"><div><b>Teacher Profiles &amp; Growth</b><div class="ap-hint" style="margin:2px 0 0">Class visits, student feedback, training and growth plans for each teacher.</div></div><button class="btn btn-primary" onclick="switchView(\'staffappraisal\')">Open Teacher Growth &rarr;</button></div>';
+          css(); body.appendChild(h);
         }
       }catch(e){ console.error(e); }
       return r;

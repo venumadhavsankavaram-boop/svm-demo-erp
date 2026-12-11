@@ -9,7 +9,7 @@ ctx.globalThis = ctx; vm.createContext(ctx);
 vm.runInContext(fs.readFileSync('public/modules/93-teacher-appraisal-calc.js', 'utf8'), ctx);
 test('screen file loads without the school data and exposes its entry points', () => {
   vm.runInContext(fs.readFileSync('public/modules/93b-teacher-appraisal-ui.js', 'utf8'), ctx);
-  assert.equal(typeof win.openMyAppraisal, 'function'); assert.equal(typeof win.AP.feedback, 'function'); assert.equal(typeof win.AP.saveVisit, 'function');
+  assert.equal(typeof win.openMyAppraisal, 'function'); assert.equal(typeof win.initAppraisalView, 'function'); assert.equal(typeof win.AP.feedback, 'function'); assert.equal(typeof win.AP.saveVisit, 'function');
 });
 test('it wraps the Reports tab and the student portal only once', () => {
   let n = 0; win.renderStaffReportsTab = () => { n++; }; win.renderMyProfileBody = async () => {};
