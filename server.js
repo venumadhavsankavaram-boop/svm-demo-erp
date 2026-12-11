@@ -30,8 +30,9 @@ import * as scoutsAddon from './addons/scouts-guides.js';
 import * as followupAddon from './addons/followup-hub.js';
 import * as biometricAddon from './addons/biometric.js';
 import * as bustrackAddon from './addons/bustrack.js';
+import * as appraisalAddon from './addons/teacher-appraisal.js';
 // Optional add-ons (not part of any standard module): each one is a single file in ./addons/ and is switched on per school by the SVM EdTech Admin.
-const ADDONS = [scoutsAddon.ADDON, followupAddon.ADDON, biometricAddon.ADDON, bustrackAddon.ADDON];
+const ADDONS = [scoutsAddon.ADDON, followupAddon.ADDON, biometricAddon.ADDON, bustrackAddon.ADDON, appraisalAddon.ADDON];
 const addonForKv = (key) => ADDONS.find(a => a.kvKeys.includes(key));
 const addonForModule = (k) => ADDONS.find(a => a.moduleKey === k);
 const addonForScript = (f) => ADDONS.find(a => a.scripts.includes(f));
@@ -7246,6 +7247,12 @@ async function bustrackMyStudents(req) {
   return rows.map(r => ({ id: r.id, name: `${r.first_name || ''} ${r.last_name || ''}`.trim(), extra: r.extra }));
 }
 bustrackAddon.installRoutes(app, { sql, addonOn, checkModuleAccess, crypto, log: console.error, myStudents: bustrackMyStudents, demo: DEMO_MODE });
+// Teacher Appraisal add-on: class visits, anonymous student feedback, training record and growth plan. Rules live in addons/teacher-appraisal.js.
+appraisalAddon.installRoutes(app, {
+  sql, addonOn, crypto, log: console.error, myStudents: bustrackMyStudents, getRoleOverride, getMyStaffRow, auditNote,
+  today: () => todayInSchoolTz(),
+  kvGet: async (key, dflt) => { const r = await sql`SELECT value FROM kv_store WHERE \`key\` = ${key}`; let v = r.length ? r[0].value : dflt; if (typeof v === 'string') { try { v = JSON.parse(v); } catch (_) { v = dflt; } } return Array.isArray(dflt) ? (Array.isArray(v) ? v : dflt) : (v || dflt); },
+});
 
 // ---------- Login ----------
 // The only place a username/password pair is ever checked now that GET

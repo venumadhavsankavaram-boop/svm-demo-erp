@@ -111,6 +111,8 @@ const CUSTOM_ROLES_KEY = "custom-roles";
     { key:'staff_attendance_biometric', label:'Biometric Sync (add-on). View = see punches and the Punches column · Create = add a missed punch by hand · Edit = match staff, timings, tracking, hide entries · Delete = remove a hand-added punch', icon:'🖐️', category:'Staff', parent:'staff_attendance', isNew:true },
     { key:'staff_activity', label:'Staff Activity (monitoring dashboard; Admin and Principal by default)', icon:'📊', category:'Staff', isNew:true },
     { key:'staff_reports',    label:'Staff Reports',    icon:'📈', category:'Staff' },
+    { key:'staff_appraisal',  label:'Teacher Profiles & Growth (class visits, student feedback, training, plans)', icon:'🌱', category:'Staff', parent:'staff_reports', isNew:true },
+    { key:'staff_appraisal_all', label:'Teacher Profiles: see every teacher (others see only their own)', icon:'👥', category:'Staff', parent:'staff_reports', isNew:true },
 
     { key:'inventory',   label:'Inventory',          icon:'📦', category:'Facilities' },
     { key:'inventory_items',    label:'Products / Items',   icon:'🏷️', category:'Facilities', parent:'inventory', isNew:true },
