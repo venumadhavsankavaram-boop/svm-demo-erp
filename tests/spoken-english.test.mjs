@@ -256,7 +256,7 @@ test('wiring: server, menu, permissions, view switching, teacher portal and the 
   assert.ok(vs.includes("view === 'spoken'")); assert.ok(vs.includes('window.initSpokenView()'));
   assert.ok(read('public/modules/52-teacher-portal.js').includes("'addonSpoken'"));
   const ui = read('public/modules/95-spoken-english-ui.js'); new Function(ui);
-  assert.ok(ui.includes('window.initSpokenView')); assert.ok(/speechSynthesis/.test(ui)); assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(ui), 'no outside services');
+  assert.ok(ui.includes('window.initSpokenView')); assert.ok(!/window\.currentUser/.test(ui), 'currentUser is a top-level let, never on window'); assert.ok(/speechSynthesis/.test(ui)); assert.ok(!/https?:\/\/(?!www\.w3\.org)/.test(ui), 'no outside services');
 });
 
 done('Spoken English' + (routeFails ? ' (route tests failed)' : ''));

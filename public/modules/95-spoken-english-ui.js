@@ -25,7 +25,9 @@
   const enc = encodeURIComponent;
   const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? m[3] + '-' + m[2] + '-' + m[1] : (s || ''); };
   const todayIso = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-  const role = () => (window.currentUser && currentUser.role) || '';
+  /* currentUser is a top-level `let` in the app's scripts, so it is not on window: read it directly */
+  const me = () => { try{ return (typeof currentUser !== 'undefined' && currentUser) || null; }catch(e){ return null; } };
+  const role = () => (me() && me().role) || '';
 
   /* ---------- words on screen, in English and Telugu ---------- */
   const W = {
@@ -458,7 +460,7 @@
     const placed = L.placement ? L.placement.pct : null;
     const recent = st.attempts.filter(a => a.kind === 'lesson').slice(0, 5); const recentAvg = recent.length ? Math.round(recent.reduce((s, a) => s + (a.overridePct == null ? a.pct : a.overridePct), 0) / recent.length) : null;
     let h = `<div class="se-card"><h4>${esc(L.name)} ${L.className ? `<span class="se-tag">${esc(L.className + ' ' + L.section)}</span>` : ''}</h4><div class="se-hint" style="margin:0">${levelLine(st)}</div></div>`;
-    h += `<div class="se-card"><h4>📊 ${esc(t('skills'))}</h4>${st.skills.map(s => `<div class="se-bar"><span>${esc(tt(s.en, s.te))}</span>${meter(s.pct)}<b style="width:120px;font-size:.78rem">${s.pct == null ? '—' : s.pct + '%'}${s.level ? ' · ' + esc(levelName(s.level)) : ''}</b></div>`).join('')}
+    h += `<div class="se-card"><h4>📊 ${esc(forTeacher ? tt('Nine skills', 'తొమ్మిది నైపుణ్యాలు') : t('skills'))}</h4>${st.skills.map(s => `<div class="se-bar"><span>${esc(tt(s.en, s.te))}</span>${meter(s.pct)}<b style="width:120px;font-size:.78rem">${s.pct == null ? '—' : s.pct + '%'}${s.level ? ' · ' + esc(levelName(s.level)) : ''}</b></div>`).join('')}
       <p class="se-hint">${esc(tt('Pronunciation, stress and intonation are fully marked by the teacher from voice notes (next phase). Here they show the listening questions only.', 'ఉచ్చారణ, ఒత్తిడి, స్వరం వాయిస్ నోట్స్ ద్వారా టీచర్ మార్కులు వేస్తారు (తదుపరి దశ).'))}</p></div>`;
     h += `<div class="se-card"><h4>📈 ${esc(t('growth'))}</h4><p>${placed == null ? esc(tt('No placement test yet.', 'ఇంకా స్థాయి పరీక్ష లేదు.')) : `${esc(tt('Placement test', 'స్థాయి పరీక్ష'))}: <b>${placed}%</b> → ${esc(tt('last 5 lessons', 'చివరి 5 పాఠాలు'))}: <b>${recentAvg == null ? '—' : recentAvg + '%'}</b>`}</p>
       ${st.levelUp ? `<div class="se-hint">${esc(tt('Level-up check', 'స్థాయి పెంపు పరిశీలన'))}: ${esc(tt('units', 'యూనిట్లు'))} ${st.levelUp.unitsPct}% ${st.levelUp.unitsOk ? '✔' : '(80% needed)'} · ${esc(tt('average', 'సగటు'))} ${st.levelUp.avg}% ${st.levelUp.avgOk ? '✔' : '(75% needed)'} · ${esc(tt('still to come', 'ఇంకా రావలసినవి'))}: ${esc(st.levelUp.pending.join('; '))}</div>` : ''}</div>`;
@@ -712,7 +714,7 @@
   function rolesCard(){
     const host = $('rolesPermissionsBody'); if(!host || $('seRolesCard')) return;
     if(typeof isAddonOn === 'function' && !isAddonOn('spoken')) return;
-    if(!window.currentUser || currentUser.role !== 'Admin') return;
+    if(role() !== 'Admin') return;
     const card = document.createElement('div'); card.id = 'seRolesCard'; card.className = 'profile-card'; card.style.cssText = 'margin:18px 0;padding:16px 18px';
     card.innerHTML = '<h3 style="margin:0 0 6px">🗣️ Spoken English: who can do what</h3><p class="se-hint">Loading…</p>';
     host.appendChild(card);
@@ -725,7 +727,7 @@
   }
   /* Student and parent portal home: one card that opens the course */
   async function portalCard(body){
-    if(!body || !window.currentUser || !['Student', 'Parent'].includes(currentUser.role)) return;
+    if(!body || !['Student', 'Parent'].includes(role())) return;
     if(typeof isAddonOn === 'function' && !isAddonOn('spoken')) return;
     css(); const te = (() => { try{ return localStorage.getItem('portalLang') === 'te'; }catch(e){ return false; } })();
     const old = $('sePortal'); if(old) old.remove();
