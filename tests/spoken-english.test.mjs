@@ -17,6 +17,8 @@ test('settings: every default Venu approved is a per-school setting, kept within
   assert.deepEqual(d.partNames, { listen: '', read: '', speak: '', write: '' }, 'built-in part names unless the school sets its own');
   assert.equal(S.normalizeSettings({ partNames: { listen: '  Ears Open  ', write: 'x'.repeat(50), bad: 'no' } }).partNames.listen, 'Ears Open');
   assert.equal(S.normalizeSettings({ partNames: { write: 'x'.repeat(50) } }).partNames.write.length, 30);
+  assert.equal(S.LEVEL_NAMES.F, 'Starter'); assert.equal(S.levelNamesFor(d).en.L3, 'Leader');
+  assert.equal(S.levelNamesFor(S.normalizeSettings({ levelNames: { L1: 'Silver' } })).en.L1, 'Silver', 'a school can name its own levels');
   assert.equal(S.PART_NAMES.listen.en, 'Tune In', 'our own part names, not another programme\'s');
   assert.equal(d.retentionDays, 60); assert.equal(d.leaderboard, false); assert.equal(d.labPeriodsPerWeek, 1); assert.equal(d.onlyReviewed, true);
   const s = S.normalizeSettings({ retentionDays: 2, dailyMinutes: 999, leaderboard: true, minScore: { F: 10, L1: 85 }, englishTeacherIds: ['7', '7', ''], termStart: 'soon', slotPeriod: 'Period 1 '.repeat(20) });

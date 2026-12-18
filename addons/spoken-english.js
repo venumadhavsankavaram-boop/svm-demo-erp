@@ -1,5 +1,5 @@
 /* Spoken English add-on (optional, plan-gated): one standard spoken-English and grammar course for students (Classes 1-10)
-   and teachers. Four levels (Foundation, 1, 2, 3 on the CEFR scale), 8 units x 4 lessons per level, nine skills.
+   and teachers. Four levels (Starter, Explorer, Achiever, Leader on the CEFR scale), 8 units x 4 lessons per level, nine skills.
 
    Why it is built this way
    - No AI. Content is fixed (JSON files in ./spoken-english/, edited by the Principal on screen), and every exercise the
@@ -30,8 +30,14 @@ export const ADDON = {
 
 /* ---------- fixed lists ---------- */
 export const LEVELS = ['F', 'L1', 'L2', 'L3'];
-export const LEVEL_NAMES = { F: 'Foundation', L1: 'Level 1', L2: 'Level 2', L3: 'Level 3' };
-export const LEVEL_NAMES_TE = { F: 'ప్రాథమిక స్థాయి', L1: 'స్థాయి 1', L2: 'స్థాయి 2', L3: 'స్థాయి 3' };
+// Our own level names (Venu 2026-12-18: nothing should look borrowed). A school can set its own in Settings (levelNames).
+export const LEVEL_NAMES = { F: 'Starter', L1: 'Explorer', L2: 'Achiever', L3: 'Leader' };
+export const LEVEL_NAMES_TE = { F: 'ఆరంభం', L1: 'అన్వేషి', L2: 'సాధకులు', L3: 'నాయకులు' };
+/** The level names a school shows: its own where it set one, else ours. */
+export function levelNamesFor(settings) {
+  const own = (settings && settings.levelNames) || {};
+  return { en: Object.fromEntries(LEVELS.map(k => [k, own[k] || LEVEL_NAMES[k]])), te: Object.fromEntries(LEVELS.map(k => [k, own[k] || LEVEL_NAMES_TE[k]])) };
+}
 export const CEFR = { student: { F: 'Pre-A1', L1: 'A1', L2: 'A2', L3: 'A2+ to B1' }, teacher: { F: 'A1', L1: 'A2', L2: 'B1', L3: 'B2' } };
 export const SKILLS = [
   { key: 'pronunciation', en: 'Pronunciation', te: 'ఉచ్చారణ' },
@@ -130,7 +136,8 @@ export const DEFAULT_SETTINGS = {
   partsForStudents: true,       // students get the Talk Time and Pen It Down parts too (children still need a parent's consent to record)
   approvalBeforeNext: false,    // off = the learner can go on while the mentor checks; on = the next lesson waits for approval
   writeMinWords: { T: 40, S: 15 },  // shortest Pen It Down answer (a lesson can ask for more)
-  partNames: { listen: '', read: '', speak: '', write: '' },  // a school's own names for the four parts (empty = the built-in names)
+  partNames: { listen: '', read: '', speak: '', write: '' },
+  levelNames: { F: '', L1: '', L2: '', L3: '' },  // a school's own names for the four levels (empty = Starter, Explorer, Achiever, Leader)  // a school's own names for the four parts (empty = the built-in names)
   introVideo: '',               // a school's own welcome video for the course (YouTube or an https video link)
 };
 
@@ -199,6 +206,7 @@ export function normalizeSettings(raw) {
     reportMinStudents: intIn(s.reportMinStudents, 5, 500, d.reportMinStudents),
     fourParts: bool('fourParts'), readAloudReview: bool('readAloudReview'), partsForStudents: bool('partsForStudents'), approvalBeforeNext: bool('approvalBeforeNext'),
     writeMinWords: perLevel(s.writeMinWords, d.writeMinWords, 1, 400),
+    levelNames: Object.fromEntries(['F', 'L1', 'L2', 'L3'].map(k => [k, clean((s.levelNames || {})[k], 30)])),
     partNames: Object.fromEntries(['listen', 'read', 'speak', 'write'].map(k => [k, clean((s.partNames || {})[k], 30)])),
     introVideo: videoEmbed(s.introVideo) ? clean(s.introVideo, 300) : '',
   };
@@ -1060,7 +1068,7 @@ export function installRoutes(app, d) {
     const attempts = await sql`SELECT id, kind, ref, points, max_points, pct, override_pct, override_reason, override_by, at FROM se_attempts WHERE learner_id = ${L.key} ORDER BY at DESC LIMIT 30`;
     const changes = await sql`SELECT what, ref, before_v, after_v, reason, by_name, by_role, at FROM se_changes WHERE learner_id = ${L.key} ORDER BY at DESC LIMIT 30`;
     return {
-      learner: Object.assign({}, L, { cefr: CEFR[L.track][L.level], levelName: LEVEL_NAMES[L.level], levelNameTe: LEVEL_NAMES_TE[L.level], course: key }),
+      learner: Object.assign({}, L, { cefr: CEFR[L.track][L.level], levelName: levelNamesFor(c.settings).en[L.level], levelNameTe: levelNamesFor(c.settings).te[L.level], course: key }),
       released, path, assignments: assigns, skills, gaps,
       mistakes: mistakes.map(m => ({ itemId: m.item_id, topic: m.topic, skill: m.skill, wrong: m.wrong, expected: m.expected, why: m.why, misses: Number(m.misses), streak: Number(m.streak), resolved: !!m.resolved, lastAt: m.last_at })),
       progress, units,
@@ -1136,7 +1144,7 @@ export function installRoutes(app, d) {
     try {
       const c = await ctx(req, res, { peek: true }); if (!c) return;
       if (c.hidden) return res.json({ hidden: true });
-      return res.json({ settings: c.settings, matrix: c.matrix, caps: c.caps, audiences: c.audiences, skills: SKILLS, levels: LEVELS, levelNames: LEVEL_NAMES, levelNamesTe: LEVEL_NAMES_TE, cefr: CEFR, canDo: CAN_DO, introVideo: videoEmbed(c.settings.introVideo), parts: PART_NAMES,
+      return res.json({ settings: c.settings, matrix: c.matrix, caps: c.caps, audiences: c.audiences, skills: SKILLS, levels: LEVELS, levelNames: levelNamesFor(c.settings).en, levelNamesTe: levelNamesFor(c.settings).te, cefr: CEFR, canDo: CAN_DO, introVideo: videoEmbed(c.settings.introVideo), parts: PART_NAMES,
         capList: CAPS, audienceList: AUDIENCES, myKeys: myKeys(c), isAdmin: c.role === 'Admin' });
     } catch (e) { return fail(res, e, 'settings'); }
   });
@@ -2173,7 +2181,7 @@ export function installRoutes(app, d) {
         movedUp: up, movedUpPct: fairPct(up, placed, minN), confirmedLevels: levels,
         voiceMarked, voiceAvg: voiceMarked >= minN ? Math.round(Number((vRows[0] || {}).a || 0)) / 10 : null,
         teachers: { taking: takers.length, practising: teachersPractising },
-        canDo: CAN_DO, levelNames: LEVEL_NAMES, cefr: CEFR.student,
+        canDo: CAN_DO, levelNames: levelNamesFor(set).en, cefr: CEFR.student,
         note: ready ? 'Figures from the module\'s own records. Every number can be shown from the records.' : `Not enough results yet to show to parents (needs at least ${minN} children placed and practising). Show the level scale and a sample lesson instead.`,
       });
     } catch (e) { return fail(res, e, 'admissions report'); }

@@ -759,6 +759,8 @@
         ${chk('partsForStudents', 'Students do Talk Time and Pen It Down too', 'Children still need a parent\'s consent before any recording.')}
         ${chk('approvalBeforeNext', 'Wait for approval before the next lesson', 'Off (recommended): learners keep going while the mentor checks. On: the next lesson opens only after every part of the last one is approved.')}
         <div class="se-grid2"><label>Pen It Down: fewest words for teachers<input type="number" id="seS_wmT" min="1" max="400" value="${s.writeMinWords ? s.writeMinWords.T : 40}" ${canSet ? '' : 'disabled'}></label><label>Pen It Down: fewest words for students<input type="number" id="seS_wmS" min="1" max="400" value="${s.writeMinWords ? s.writeMinWords.S : 15}" ${canSet ? '' : 'disabled'}></label></div>
+        <b style="font-size:.82rem">Names of the four levels (leave empty for Starter, Explorer, Achiever, Leader)</b>
+        <div class="se-grid2">${['F', 'L1', 'L2', 'L3'].map(k => `<label>${{ F: 'Starter', L1: 'Explorer', L2: 'Achiever', L3: 'Leader' }[k]}<input id="seS_ln_${k}" maxlength="30" value="${esc((s.levelNames || {})[k] || '')}" ${canSet ? '' : 'disabled'}></label>`).join('')}</div>
         <b style="font-size:.82rem">Names of the four parts (leave empty for the built-in names)</b>
         <div class="se-grid2">${['listen', 'read', 'speak', 'write'].map(k => `<label>${{ listen: '🎧 Tune In', read: '📖 Read Out', speak: '🗣️ Talk Time', write: '✍️ Pen It Down' }[k]}<input id="seS_pn_${k}" maxlength="30" value="${esc((s.partNames || {})[k] || '')}" ${canSet ? '' : 'disabled'}></label>`).join('')}</div>
         <label>School's welcome video (optional: a YouTube link or an https link to an .mp4 file)<input id="seS_introVideo" maxlength="300" value="${esc(s.introVideo || '')}" placeholder="YouTube or .mp4 link" ${canSet ? '' : 'disabled'}></label>
@@ -787,6 +789,7 @@
     ['growthWeight', 'reportMinStudents'].forEach(k => { b[k] = Number($('seS_' + k).value); });
     ['fourParts', 'readAloudReview', 'partsForStudents', 'approvalBeforeNext'].forEach(k => { if($('seS_' + k)) b[k] = $('seS_' + k).checked; });
     if($('seS_wmT')) b.writeMinWords = { T: Number($('seS_wmT').value), S: Number($('seS_wmS').value) };
+    if($('seS_ln_F')) b.levelNames = Object.fromEntries(['F', 'L1', 'L2', 'L3'].map(k => [k, $('seS_ln_' + k).value.trim()]));
     if($('seS_pn_listen')) b.partNames = Object.fromEntries(['listen', 'read', 'speak', 'write'].map(k => [k, $('seS_pn_' + k).value.trim()]));
     if($('seS_introVideo')) b.introVideo = $('seS_introVideo').value;
     b.voiceAssessorIds = Array.from(($('seS_assess') || { selectedOptions: [] }).selectedOptions).map(o => o.value);
@@ -1080,7 +1083,7 @@
       <h2>The four levels · నాలుగు స్థాయిలు</h2><table><thead><tr><th>Level</th><th>What your child can do</th></tr></thead><tbody>${lv.map(k => `<tr><td><b>${esc(d.levelNames[k])}</b><br><span class="hint">${esc(d.cefr[k])} on the international (CEFR) scale</span></td><td>${esc(d.canDo[k].en)}<br><span class="te">${esc(d.canDo[k].te)}</span></td></tr>`).join('')}</tbody></table>
       <h2>How it works</h2><ul><li>A short placement test finds each child's level in nine skills, so they study only what they still need.</li><li>Lessons of about 20 minutes: listen, read, practise and speak. Every answer is marked at once, with the reason.</li>
         <li>Once a week the child records a short voice note. The English teacher listens and marks it on a clear rubric (with parent consent).</li><li>Parents get a one-page report with the level, growth and the next goal.</li><li>Teachers take their own spoken-English course first.</li></ul>
-      ${sample.length ? `<h2>Sample lessons (Level 1)</h2><ul>${sample.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${sample.length ? `<h2>Sample lessons (${esc(S.cfg.levelNames.L1)})</h2><ul>${sample.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${d.ready ? `<h2>Our results so far</h2><div class="kp"><div><b>${d.placed}</b>children placed on a level</div><div><b>${d.lessons}</b>lessons completed</div><div><b>${d.movedUpPct == null ? d.movedUp : d.movedUpPct + '%'}</b>moved up a level this year</div><div><b>${d.teachers.practising}</b>teachers practising</div></div><p class="hint">${esc(d.note)}</p>` : ''}`;
     printPage('Spoken English at our school', h);
   };
