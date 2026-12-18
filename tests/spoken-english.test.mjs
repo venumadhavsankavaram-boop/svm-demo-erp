@@ -524,11 +524,29 @@ test('four-part lessons: which parts, their state, writing check, video links an
   assert.equal(S.normalizeSettings({ introVideo: 'https://evil.example/x' }).introVideo, '', 'only a real video link is kept');
 });
 
+test('four-part content: every parts file points at a real lesson, every part is valid, its questions mark right, and finished levels have all four parts', () => {
+  const dir = path.join(root, 'addons', 'spoken-english', 'parts');
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')) : [];
+  const all = S.loadCourseFiles(); const DONE = ['T-F'];
+  for (const f of files) {
+    const key = f.replace('.json', ''); assert.ok(all[key], 'parts file for a real level: ' + f);
+    const parts = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); const ids = new Set(all[key].units.flatMap(u => u.lessons.map(l => l.id)));
+    for (const id of Object.keys(parts)) assert.ok(ids.has(id), 'no such lesson: ' + id);
+  }
+  for (const key of Object.keys(all)) for (const u of all[key].units) for (const l of u.lessons) {
+    if (!S.lessonParts(l).length) { assert.ok(!DONE.includes(key), 'all four parts written for ' + l.id); continue; }
+    assert.equal(S.validateParts(l), null, l.id);
+    if (DONE.includes(key)) assert.deepEqual(S.lessonParts(l), ['listen', 'read', 'speak', 'write'], l.id);
+    for (const it of l.listen.items || []) assert.ok(S.markItem(it, it.answer).correct, 'answer key marks right: ' + it.id);
+    assert.ok(['classroom', 'staffroom', 'office', 'home', 'kitchen', 'market', 'street', 'park', 'library', 'clinic', 'phone', 'assembly', 'meeting', 'lab', 'festival', 'station', 'restaurant', 'playground'].includes(l.picture.scene), 'a scene the pictures know: ' + l.id);
+  }
+});
+
 await routeTest('routes: four-part lessons - Read Aloud and Speak Well recordings, Write Right answers, mentor checks, approval before the next lesson', async () => {
   const parts = { listen: { lines: [{ who: 'Ravi', text: 'Good morning.' }, { who: 'Asha', text: 'Good morning, Ravi.' }], items: [{ type: 'pick', prompt: 'Who speaks first?', options: ['Ravi', 'Asha'], answer: 0 }] },
     readAloud: { text: 'Good morning, everyone.' }, speak: { task: 'Greet your class.' }, write: { task: 'Write a greeting.', minWords: 5 }, picture: { scene: 'classroom' } };
   const base = S.loadCourseFiles(); const courses = JSON.parse(JSON.stringify(base));
-  const L1 = courses['T-F'].units[0].lessons[0], L2 = courses['T-F'].units[0].lessons[1]; Object.assign(L1, parts);
+  const L1 = courses['T-F'].units[0].lessons[0], L2 = courses['T-F'].units[0].lessons[1]; Object.assign(L1, parts); for (const k of ['picture', 'listen', 'readAloud', 'speak', 'write']) delete L2[k];   // lesson 2 stays an older, one-part lesson
   courses['T-F'] = S.prepareCourse(courses['T-F']);
   const audio = Buffer.alloc(3000, 5).toString('base64');
   const T_OPEN = [/SELECT k, v FROM se_settings/, [{ k: 'settings', v: JSON.stringify({ teachersOpen: true, onlyReviewed: false }) }]];

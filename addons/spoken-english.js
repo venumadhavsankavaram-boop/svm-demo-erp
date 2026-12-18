@@ -438,10 +438,23 @@ export function prepareCourse(c) {
 export function loadCourseFiles(dir) {
   const out = {};
   for (const k of COURSE_KEYS) {
-    try { out[k] = prepareCourse(Object.assign({ key: k }, JSON.parse(fs.readFileSync(path.join(dir || CONTENT_DIR, k + '.json'), 'utf8')))); }
+    try { out[k] = prepareCourse(mergeParts(Object.assign({ key: k }, JSON.parse(fs.readFileSync(path.join(dir || CONTENT_DIR, k + '.json'), 'utf8'))), readParts(dir, k))); }
     catch (_) { out[k] = prepareCourse({ key: k, title: k, units: [] }); }
   }
   return out;
+}
+/** The four-part material of a level lives beside it in parts/<key>.json, keyed by lesson id ("T-F-U1-L1"). */
+export function readParts(dir, k) {
+  try { return JSON.parse(fs.readFileSync(path.join(dir || CONTENT_DIR, 'parts', k + '.json'), 'utf8')); } catch (_) { return {}; }
+}
+export function mergeParts(course, parts) {
+  if (!parts || typeof parts !== 'object') return course;
+  (course.units || []).forEach((u, ui) => (u.lessons || []).forEach((l, li) => {
+    const id = l.id || `${course.key}-U${u.no || ui + 1}-L${l.no || li + 1}`;
+    const p = parts[id]; if (!p || typeof p !== 'object') return;
+    for (const f of ['picture', 'listen', 'readAloud', 'speak', 'write', 'video']) if (p[f] != null && l[f] == null) l[f] = p[f];
+  }));
+  return course;
 }
 export function loadPlacement(dir) {
   try { const p = JSON.parse(fs.readFileSync(path.join(dir || CONTENT_DIR, 'placement.json'), 'utf8')); (p.items || []).forEach((it, i) => { it.id = it.id || `P-${i + 1}`; }); return p; }
