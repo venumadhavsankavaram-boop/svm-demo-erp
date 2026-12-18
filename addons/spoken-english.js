@@ -25,7 +25,7 @@ export const ADDON = {
   id: 'spoken',
   moduleKey: 'spoken_english',
   kvKeys: [],
-  scripts: ['95-spoken-english-ui.js'],
+  scripts: ['95-spoken-english-ui.js', '96-spoken-english-media.js'],
 };
 
 /* ---------- fixed lists ---------- */
@@ -124,6 +124,13 @@ export const DEFAULT_SETTINGS = {
   skipStaffIds: [],             // the Principal skips these teachers by name
   includeStaffIds: [],          // ...and always includes these (for example a Telugu teacher who also teaches English)
   teachingStaffOnly: true,      // drivers, helpers, office staff (no subject, no class, not called Teacher) are never counted
+  // Four-part lessons: Listen Keenly, Read Aloud, Speak Well, Write Right. Speak Well and Write Right go to a mentor to approve.
+  fourParts: true,              // show the four parts in lessons that have them
+  readAloudReview: true,        // Read Aloud recordings also go to the mentor (off = the learner only practises and listens back)
+  partsForStudents: true,       // students get the Speak Well and Write Right parts too (children still need a parent's consent to record)
+  approvalBeforeNext: false,    // off = the learner can go on while the mentor checks; on = the next lesson waits for approval
+  writeMinWords: { T: 40, S: 15 },  // shortest Write Right answer (a lesson can ask for more)
+  introVideo: '',               // a school's own welcome video for the course (YouTube or an https video link)
 };
 
 const MAX = { text: 600, label: 60, reason: 400 };
@@ -189,6 +196,9 @@ export function normalizeSettings(raw) {
     rubric: normalizeRubric(s.rubric),
     growthOn: bool('growthOn'), growthWeight: intIn(s.growthWeight, 1, 50, d.growthWeight),
     reportMinStudents: intIn(s.reportMinStudents, 5, 500, d.reportMinStudents),
+    fourParts: bool('fourParts'), readAloudReview: bool('readAloudReview'), partsForStudents: bool('partsForStudents'), approvalBeforeNext: bool('approvalBeforeNext'),
+    writeMinWords: perLevel(s.writeMinWords, d.writeMinWords, 1, 400),
+    introVideo: videoEmbed(s.introVideo) ? clean(s.introVideo, 300) : '',
   };
 }
 
@@ -238,6 +248,82 @@ export function voicePromptFor(unit, track) {
     ? { en: `Record yourself speaking as you would in class about "${topic}". Say 4 to 6 sentences, clearly and at a steady pace.`, te: `"${topic}" గురించి తరగతిలో మాట్లాడినట్టు 4 నుండి 6 వాక్యాలు స్పష్టంగా రికార్డ్ చేయండి.`, examples }
     : { en: `Talk about "${topic}". Say 4 or 5 sentences. You can use the sentences from this unit.`, te: `"${topic}" గురించి 4 లేదా 5 వాక్యాలు మాట్లాడండి. ఈ యూనిట్ వాక్యాలను వాడవచ్చు.`, examples };
 }
+/* ---------- four-part lessons: Listen Keenly, Read Aloud, Speak Well, Write Right ---------- */
+export const PARTS = ['listen', 'read', 'speak', 'write'];
+export const PART_NAMES = { listen: { en: 'Listen Keenly', te: 'శ్రద్ధగా వినండి' }, read: { en: 'Read Aloud', te: 'గట్టిగా చదవండి' }, speak: { en: 'Speak Well', te: 'బాగా మాట్లాడండి' }, write: { en: 'Write Right', te: 'సరిగ్గా రాయండి' } };
+/** Which of the four parts this lesson has. */
+export function lessonParts(l) {
+  const o = l || {}; const out = [];
+  if (o.listen && Array.isArray(o.listen.lines) && o.listen.lines.length) out.push('listen');
+  if (o.readAloud && clean(o.readAloud.text, 4000)) out.push('read');
+  if (o.speak && clean(o.speak.task, 1000)) out.push('speak');
+  if (o.write && clean(o.write.task, 1000)) out.push('write');
+  return out;
+}
+/** The id a part's recording is filed under (in se_voice.unit_id): "T-F-U1-L1#speak". */
+export const partRef = (lessonId, part) => String(lessonId) + '#' + part;
+export function parsePartRef(ref) { const m = /^(.+)#(read|speak)$/.exec(String(ref || '')); return m ? { lessonId: m[1], part: m[2] } : null; }
+/** One part's state from the newest submission: todo, waiting (with the mentor), returned (try again), approved. */
+export function partStatus(latest) {
+  if (!latest) return 'todo';
+  const st = String(latest.status || '');
+  return st === 'marked' || st === 'approved' ? 'approved' : st === 'returned' ? 'returned' : st === 'waiting' ? 'waiting' : 'todo';
+}
+/** All four parts of one lesson for one learner. listenDone = the lesson's questions passed. */
+export function lessonPartState(l, { listenDone = false, voice = {}, writing = null, readAloudReview = true } = {}) {
+  const has = lessonParts(l); const out = {};
+  for (const p of has) {
+    if (p === 'listen') out.listen = listenDone ? 'approved' : 'todo';
+    else if (p === 'read') out.read = readAloudReview ? partStatus(voice.read) : (listenDone || voice.read ? 'approved' : 'todo');
+    else if (p === 'speak') out.speak = partStatus(voice.speak);
+    else if (p === 'write') out.write = partStatus(writing);
+  }
+  const vals = Object.values(out);
+  out.all = !vals.length ? (listenDone ? 'approved' : 'todo') : vals.every(v => v === 'approved') ? 'approved' : vals.some(v => v === 'returned') ? 'returned' : vals.every(v => v === 'approved' || v === 'waiting') ? 'waiting' : 'todo';
+  return out;
+}
+export const wordCount = (t) => (String(t || '').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
+/** A Write Right answer: long enough, not too long, mostly English letters. */
+export function checkWriting(text, minWords) {
+  const t = clean(text, 6000);
+  const n = wordCount(t);
+  if (n < minWords) return { ok: false, error: `Please write at least ${minWords} words. You have ${n}.` };
+  if (n > 800) return { ok: false, error: 'Please keep it under 800 words.' };
+  const letters = (t.match(/[A-Za-z]/g) || []).length, all = (t.match(/\S/g) || []).length;
+  if (all && letters / all < 0.6) return { ok: false, error: 'Please write in English.' };
+  return { ok: true, text: t, words: n };
+}
+/** A school's own video: a YouTube link (shown through youtube-nocookie) or an https video file. Anything else is refused. */
+export function videoEmbed(url) {
+  const u = String(url || '').trim(); if (!u || u.length > 300) return null;
+  let x; try { x = new URL(u); } catch (_) { return null; }
+  if (x.protocol !== 'https:') return null;
+  const h = x.hostname.replace(/^www\.|^m\./, '');
+  let id = '';
+  if (h === 'youtu.be') id = x.pathname.slice(1);
+  else if (h === 'youtube.com' || h === 'youtube-nocookie.com') id = x.searchParams.get('v') || (/^\/(embed|shorts|live)\/([^/?#]+)/.exec(x.pathname) || [])[2] || '';
+  if (id) return /^[A-Za-z0-9_-]{6,20}$/.test(id) ? { kind: 'youtube', id, src: 'https://www.youtube-nocookie.com/embed/' + id } : null;
+  if (/\.(mp4|webm|ogg)$/i.test(x.pathname)) return { kind: 'file', src: x.href };
+  return null;
+}
+/** Checks the four-part fields of a lesson. Returns an error message or null. */
+export function validateParts(l) {
+  if (l.listen != null) {
+    if (typeof l.listen !== 'object' || !Array.isArray(l.listen.lines) || !l.listen.lines.length) return 'Listen Keenly needs "lines": a list like {"who": "Ravi", "text": "Good morning."}.';
+    if (l.listen.lines.some(x => !x || !clean(x.text, 600))) return 'Every Listen Keenly line needs "text".';
+    const its = Array.isArray(l.listen.items) ? l.listen.items : [];
+    for (let i = 0; i < its.length; i++) { const e = validateItem(its[i]); if (e) return `Listen Keenly question ${i + 1}: ${e}`; }
+  }
+  if (l.readAloud != null && (typeof l.readAloud !== 'object' || !clean(l.readAloud.text, 4000))) return 'Read Aloud needs "text".';
+  if (l.speak != null && (typeof l.speak !== 'object' || !clean(l.speak.task, 1000))) return 'Speak Well needs "task".';
+  if (l.write != null && (typeof l.write !== 'object' || !clean(l.write.task, 1000))) return 'Write Right needs "task".';
+  if (l.picture != null && (typeof l.picture !== 'object' || !/^[a-z-]{2,30}$/.test(String(l.picture.scene || '')))) return 'The picture needs a "scene" name such as "staffroom".';
+  if (l.video != null && l.video !== '' && !videoEmbed(l.video)) return 'The video must be a YouTube link or an https link to an .mp4 file.';
+  return null;
+}
+/** Every marked question of a lesson: the Listen Keenly questions first, then the practice. */
+export const lessonItems = (l) => [...((l && l.listen && Array.isArray(l.listen.items)) ? l.listen.items : []), ...((l && l.exercises) || [])];
+
 /** Is this a recording we accept? Base64 text, an audio type, and a sensible size. */
 export function checkAudio(b64, mime, maxBytes) {
   const m = clean(mime, 80).toLowerCase();
@@ -299,6 +385,7 @@ export const courseKey = (track, level) => (track === 'teacher' ? 'T-' : 'S-') +
 export function validateLesson(l) {
   if (!l || typeof l !== 'object' || Array.isArray(l)) return { error: 'The lesson must be one JSON object.' };
   if (!clean(l.title, 200)) return { error: 'The lesson needs a title.' };
+  const pe = validateParts(l); if (pe) return { error: pe };
   const items = Array.isArray(l.exercises) ? l.exercises : [];
   if (l.ready !== false && !items.length) return { error: 'A lesson that is ready needs at least one exercise (or set "ready": false).' };
   for (let i = 0; i < items.length; i++) {
@@ -343,6 +430,7 @@ export function prepareCourse(c) {
       l.id = l.id || `${u.id}-L${l.no}`;
       l.unitId = u.id; l.course = course.key;
       (l.exercises || []).forEach((it, i) => { it.id = it.id || `${l.id}-${i + 1}`; it.lesson = l.id; if (!it.skill) it.skill = l.skill || 'grammar'; if (!it.topic) it.topic = (l.topics || [])[0] || ''; });
+      if (l.listen && Array.isArray(l.listen.items)) l.listen.items.forEach((it, i) => { it.id = it.id || `${l.id}-K${i + 1}`; it.lesson = l.id; if (!it.skill) it.skill = 'listening'; if (!it.topic) it.topic = (l.topics || [])[0] || ''; });
     });
   });
   return course;
@@ -385,6 +473,12 @@ export function publicLesson(l) {
     goal: l.goal || '', goalTe: l.goalTe || '', explain: l.explain || '', explainTe: l.explainTe || '', examples: l.examples || [],
     words: l.words || [], passage: l.passage || '', passageTe: l.passageTe || '', say: l.say || [], recap: l.recap || [], recapTe: l.recapTe || [],
     ready: l.ready !== false, exercises: (l.exercises || []).map(publicItem),
+    parts: lessonParts(l),
+    listen: l.listen && Array.isArray(l.listen.lines) ? { intro: l.listen.intro || '', introTe: l.listen.introTe || '', lines: l.listen.lines.map(x => ({ who: clean(x.who, 40), text: clean(x.text, 600), te: clean(x.te, 600) })), items: (l.listen.items || []).map(publicItem) } : null,
+    readAloud: l.readAloud ? { text: String(l.readAloud.text || ''), tips: l.readAloud.tips || [], tipsTe: l.readAloud.tipsTe || [] } : null,
+    speak: l.speak ? { task: String(l.speak.task || ''), taskTe: l.speak.taskTe || '', hints: l.speak.hints || [], seconds: l.speak.seconds || null } : null,
+    write: l.write ? { task: String(l.write.task || ''), taskTe: l.write.taskTe || '', hints: l.write.hints || [], minWords: l.write.minWords || null, model: l.write.model || '' } : null,
+    picture: l.picture || null, video: videoEmbed(l.video),
   };
 }
 
@@ -770,6 +864,10 @@ export function installRoutes(app, d) {
     await sql`CREATE TABLE IF NOT EXISTS se_voice_audio (voice_id VARCHAR(40) PRIMARY KEY, data MEDIUMTEXT NOT NULL)`;
     await sql`CREATE TABLE IF NOT EXISTS se_voice_log (id VARCHAR(40) PRIMARY KEY, voice_id VARCHAR(40), learner_id VARCHAR(200), action VARCHAR(16) NOT NULL, detail TEXT, by_name VARCHAR(200), by_role VARCHAR(60),
       at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_sevl_v (voice_id), INDEX idx_sevl_l (learner_id, at))`;
+    // Write Right answers: the text stays (it is not a recording), the mentor approves or sends back with a comment
+    await sql`CREATE TABLE IF NOT EXISTS se_writing (id VARCHAR(40) PRIMARY KEY, learner_id VARCHAR(200) NOT NULL, lesson_id VARCHAR(80) NOT NULL, course VARCHAR(8), task TEXT, body MEDIUMTEXT NOT NULL,
+      words INT NOT NULL DEFAULT 0, status VARCHAR(12) NOT NULL DEFAULT 'waiting', comment TEXT, marked_by VARCHAR(200), marked_role VARCHAR(60), marked_at DATETIME NULL, retry_of VARCHAR(40),
+      by_user VARCHAR(200), created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_sew_l (learner_id, lesson_id), INDEX idx_sew_s (status, created_at))`;
     ready = true;
   }
   const rnd = (n) => crypto.randomBytes(n).toString('hex');
@@ -812,7 +910,7 @@ export function installRoutes(app, d) {
     for (const c of Object.values(courses)) for (const u of c.units || []) {
       unitIx.set(u.id, { u, c });
       (u.testOut || []).forEach(it => itemIx.set(it.id, it));
-      for (const l of u.lessons || []) { lessonIx.set(l.id, { l, u, c }); (l.exercises || []).forEach(it => itemIx.set(it.id, it)); }
+      for (const l of u.lessons || []) { lessonIx.set(l.id, { l, u, c }); lessonItems(l).forEach(it => itemIx.set(it.id, it)); }
     }
     (placement.items || []).forEach(it => itemIx.set(it.id, it));
     cache = { courses, reviewed, lessonIx, itemIx, unitIx };
@@ -937,6 +1035,7 @@ export function installRoutes(app, d) {
     const streak = weeksStreak(completedDates, set.lessonsPerWeek[tk], todayStr());
     const todayDone = completedDates.filter(x => x === todayStr()).length;
     const voice = await voiceSummary(L, c, progress, units);
+    const parts = await partsState(L, c, progress, course);
     const lu = course ? levelUpCheck(course, progress, units, { on: set.voiceOn, count: set.voiceLevelUpCount, min: set.voiceLevelUpAvg, avgs: voice.markedAvgs }) : null;
     const skills = SKILLS.map(s => {
       const sc = skillScores[s.key] || { right: 0, total: 0 };
@@ -957,7 +1056,7 @@ export function installRoutes(app, d) {
         dailyDone: set.dailyLimitOn ? todayDone >= set.maxLessonsPerDay : todayDone >= 1,
       },
       badges: badgesFor({ lessonsDone: completedDates.length, unitsDone, levelDone: !!(lu && lu.ready), weeksStreak: streak, voiceNotes: voice.total }), streak, voice,
-      levelUp: lu, levelSkipOffered: levelSkipOffered(units, course, set.levelSkipAfter),
+      levelUp: lu, levelSkipOffered: levelSkipOffered(units, course, set.levelSkipAfter), parts,
       attempts: attempts.map(a => ({ id: a.id, kind: a.kind, ref: a.ref, points: Number(a.points), max: Number(a.max_points), pct: Number(a.pct), overridePct: a.override_pct == null ? null : Number(a.override_pct), overrideReason: a.override_reason || '', overrideBy: a.override_by || '', at: a.at })),
       changes: changes.map(x => ({ what: x.what, ref: x.ref, before: x.before_v, after: x.after_v, reason: x.reason, by: x.by_name, role: x.by_role, at: x.at })),
     };
@@ -1022,7 +1121,7 @@ export function installRoutes(app, d) {
     try {
       const c = await ctx(req, res, { peek: true }); if (!c) return;
       if (c.hidden) return res.json({ hidden: true });
-      return res.json({ settings: c.settings, matrix: c.matrix, caps: c.caps, audiences: c.audiences, skills: SKILLS, levels: LEVELS, levelNames: LEVEL_NAMES, levelNamesTe: LEVEL_NAMES_TE, cefr: CEFR, canDo: CAN_DO,
+      return res.json({ settings: c.settings, matrix: c.matrix, caps: c.caps, audiences: c.audiences, skills: SKILLS, levels: LEVELS, levelNames: LEVEL_NAMES, levelNamesTe: LEVEL_NAMES_TE, cefr: CEFR, canDo: CAN_DO, introVideo: videoEmbed(c.settings.introVideo), parts: PART_NAMES,
         capList: CAPS, audienceList: AUDIENCES, myKeys: myKeys(c), isAdmin: c.role === 'Admin' });
     } catch (e) { return fail(res, e, 'settings'); }
   });
@@ -1140,7 +1239,17 @@ export function installRoutes(app, d) {
       if (!hit || hit.l.ready === false) return res.status(404).json({ error: 'Lesson not found.' });
       if (!isReleased(ct, c.settings, hit.c.key)) return deny(res, 'This level is waiting for the Principal\'s review.');
       if (await dailyBlocked(c, L)) return res.status(429).json({ error: 'That is enough for today. Well done! Come back tomorrow.', code: 'DAILY_LIMIT' });
-      const m = markSet(hit.l.exercises || [], b.answers);
+      if (c.settings.fourParts && c.settings.approvalBeforeNext) {
+        const flat = hit.c.units.flatMap(u => u.lessons || []); const i = flat.findIndex(x => x.id === hit.l.id);
+        const before = i > 0 ? flat[i - 1] : null;
+        if (before && lessonParts(before).length) {
+          const pr = await sql`SELECT completed FROM se_progress WHERE learner_id = ${L.key} AND lesson_id = ${before.id}`;
+          const { voice, writing } = await partRows(L);
+          const st = lessonPartState(before, { listenDone: !!(pr[0] && Number(pr[0].completed)), voice: voice[before.id] || {}, writing: writing[before.id] || null, readAloudReview: c.settings.readAloudReview });
+          if (st.all !== 'approved') return res.status(409).json({ error: 'Please finish the last lesson first. Its parts are waiting for the mentor\'s approval.', code: 'WAIT_APPROVAL' });
+        }
+      }
+      const m = markSet(lessonItems(hit.l), b.answers);
       const tk = L.track === 'teacher' ? 'T' : (hit.c.key.slice(2) || 'F');
       const passed = m.pct >= c.settings.minScore[tk];
       const id = 'sat_' + rnd(8);
@@ -1535,6 +1644,7 @@ export function installRoutes(app, d) {
       if (!hit) return res.status(404).json({ error: 'Lesson not found.' });
       const body = JSON.parse(JSON.stringify(hit.l)); delete body.unitId; delete body.course; delete body.no;
       (body.exercises || []).forEach(it => { delete it.lesson; });
+      if (body.listen && Array.isArray(body.listen.items)) body.listen.items.forEach(it => { delete it.lesson; });
       const log = await sql`SELECT what, before_v, reason, by_name, at FROM se_changes WHERE what = 'content' AND ref = ${req.params.id} ORDER BY at DESC LIMIT 20`;
       return res.json({ lesson: body, course: hit.c.key, log: log.map(x => ({ reason: x.reason, by: x.by_name, at: x.at })) });
     } catch (e) { return fail(res, e, 'content read'); }
@@ -1636,7 +1746,8 @@ export function installRoutes(app, d) {
 
   function voiceOut(r, c, L) {
     const gone = !!r.audio_deleted_at;
-    return { id: r.id, unitId: r.unit_id || '', course: r.course || '', prompt: r.prompt || '', seconds: Number(r.seconds) || 0, status: r.status,
+    const pr = parsePartRef(r.unit_id);
+    return { id: r.id, unitId: pr ? '' : (r.unit_id || ''), lessonId: pr ? pr.lessonId : '', part: pr ? pr.part : '', course: r.course || '', prompt: r.prompt || '', seconds: Number(r.seconds) || 0, status: r.status,
       scores: J(r.scores, null), avg: r.avg10 == null ? null : Number(r.avg10) / 10, comment: r.comment || '', markedBy: r.marked_by || '', markedAt: r.marked_at ? iso(r.marked_at) : '',
       at: iso(r.created_at), retryOf: r.retry_of || '', spotChecked: !!Number(r.spot_checked || 0), hasAudio: !gone, deletedReason: gone ? (r.deleted_reason || '') : '',
       canHear: !gone && canHear(c, L), canMark: canMark(c, L) && (!gone || r.status === 'marked') };
@@ -1712,23 +1823,33 @@ export function installRoutes(app, d) {
       const L = await learnerFromBody(c, req, res); if (!L) return;
       const b = req.body || {};
       if (L.kind === 'S' && !(await consentOf(L.ref)).given) return res.status(403).json({ error: 'A parent needs to give consent before voice notes can be recorded.', needConsent: true });
-      const ct = await content(); const hit = ct.unitIx.get(String(b.unitId || ''));
+      const ct = await content();
+      // a lesson part (Read Aloud or Speak Well) or a unit's voice note
+      const part = ['read', 'speak'].includes(b.part) ? b.part : '';
+      const lhit = part ? ct.lessonIx.get(String(b.lessonId || '')) : null;
+      if (part && (!lhit || lhit.c.key[0] !== L.kind || !lessonParts(lhit.l).includes(part))) return res.status(400).json({ error: 'This lesson has no such part.' });
+      if (part && L.kind === 'S' && !c.settings.partsForStudents) return deny(res, 'The school has switched this part off for students.');
+      const hit = part ? { u: lhit.u, c: lhit.c } : ct.unitIx.get(String(b.unitId || ''));
       if (!hit || hit.c.key[0] !== L.kind) return res.status(400).json({ error: 'Choose a unit.' });
       if (!isReleased(ct, c.settings, hit.c.key)) return deny(res, 'This level is waiting for the Principal\'s review.');
       const secs = Math.round(Number(b.seconds) || 0);
-      if (secs < c.settings.voiceMinSeconds) return res.status(400).json({ error: `Please speak for at least ${c.settings.voiceMinSeconds} seconds.` });
-      if (secs > c.settings.voiceMaxSeconds + 5) return res.status(400).json({ error: `Please keep it under ${c.settings.voiceMaxSeconds} seconds.` });
+      const minS = part === 'read' ? 5 : c.settings.voiceMinSeconds, maxS = part === 'read' ? Math.max(c.settings.voiceMaxSeconds, 120) : c.settings.voiceMaxSeconds;
+      if (secs < minS) return res.status(400).json({ error: `Please speak for at least ${minS} seconds.` });
+      if (secs > maxS + 5) return res.status(400).json({ error: `Please keep it under ${maxS} seconds.` });
       const a = checkAudio(b.audio, b.mime, MAX_AUDIO); if (!a.ok) return res.status(400).json({ error: a.error });
       const n = (await sql`SELECT COUNT(*) AS n FROM se_voice WHERE learner_id = ${L.key} AND created_at >= ${todayStr() + ' 00:00:00'}`)[0];
-      if (Number((n || {}).n || 0) >= 10) return res.status(429).json({ error: 'That is enough voice notes for today. Please try again tomorrow.' });
+      if (Number((n || {}).n || 0) >= 20) return res.status(429).json({ error: 'That is enough voice notes for today. Please try again tomorrow.' });
       let retryOf = null;
       if (b.retryOf) { const r = (await sql`SELECT id, learner_id FROM se_voice WHERE id = ${String(b.retryOf).slice(0, 40)}`)[0]; if (r && r.learner_id === L.key) retryOf = r.id; }
       const id = sortableId('svn_');
-      await sql`INSERT INTO se_voice (id, learner_id, unit_id, course, prompt, mime, bytes, seconds, status, retry_of, by_user) VALUES (${id}, ${L.key}, ${hit.u.id}, ${hit.c.key},
-        ${voicePromptFor(hit.u, L.track).en}, ${a.mime}, ${a.bytes}, ${secs}, 'waiting', ${retryOf}, ${who(req)})`;
+      const promptText = part === 'read' ? 'Read Aloud: ' + clean(lhit.l.readAloud.text, 3000) : part === 'speak' ? 'Speak Well: ' + clean(lhit.l.speak.task, 1000) : voicePromptFor(hit.u, L.track).en;
+      // Read Aloud with mentor review switched off: the recording is kept only as practice and counts as done
+      const status = part === 'read' && !c.settings.readAloudReview ? 'marked' : 'waiting';
+      await sql`INSERT INTO se_voice (id, learner_id, unit_id, course, prompt, mime, bytes, seconds, status, retry_of, by_user) VALUES (${id}, ${L.key}, ${part ? partRef(lhit.l.id, part) : hit.u.id}, ${hit.c.key},
+        ${promptText}, ${a.mime}, ${a.bytes}, ${secs}, ${status}, ${retryOf}, ${who(req)})`;
       await sql`INSERT INTO se_voice_audio (voice_id, data) VALUES (${id}, ${String(b.audio)})`;
       if (retryOf) await sql`UPDATE se_voice SET status = 'retried' WHERE id = ${retryOf} AND status = 'returned'`;
-      await logVoice(id, L.key, 'recorded', `${secs} seconds, unit ${hit.u.no}`, req, c.role);
+      await logVoice(id, L.key, 'recorded', part ? `${secs} seconds, ${PART_NAMES[part].en}, lesson ${lhit.l.id}` : `${secs} seconds, unit ${hit.u.no}`, req, c.role);
       return res.json({ ok: true, id });
     } catch (e) { return fail(res, e, 'voice save'); }
   });
@@ -1859,6 +1980,107 @@ export function installRoutes(app, d) {
       return res.json({ log: rows.map(r => ({ voiceId: r.voice_id || '', action: r.action, detail: r.detail || '', by: r.by_name || '', role: r.by_role || '', at: iso(r.at) })) });
     } catch (e) { return fail(res, e, 'voice log'); }
   });
+  /* ======================= Four-part lessons: Read Aloud, Speak Well, Write Right ======================= */
+  /** The newest Read Aloud / Speak Well recording and Write Right answer of each lesson, for one learner. */
+  async function partRows(L) {
+    const v = await sql`SELECT id, unit_id, status, comment, created_at FROM se_voice WHERE learner_id = ${L.key} AND unit_id LIKE ${'%#%'} ORDER BY created_at`;
+    const w = await sql`SELECT id, lesson_id, status, comment, words, created_at FROM se_writing WHERE learner_id = ${L.key} ORDER BY created_at`;
+    const voice = {}, writing = {};
+    for (const r of v) { const pr = parsePartRef(r.unit_id); if (!pr) continue; (voice[pr.lessonId] = voice[pr.lessonId] || {})[pr.part] = { id: r.id, status: r.status, comment: r.comment || '' }; }
+    for (const r of w) writing[r.lesson_id] = { id: r.id, status: r.status, comment: r.comment || '', words: Number(r.words) || 0 };
+    return { voice, writing };
+  }
+  /** Part state of every four-part lesson in the learner's course: { lessonId: { listen, read, speak, write, all } }. */
+  async function partsState(L, c, progress, course) {
+    if (!c.settings.fourParts || !course) return {};
+    const { voice, writing } = await partRows(L); const out = {};
+    for (const u of course.units || []) for (const l of u.lessons || []) {
+      if (!lessonParts(l).length) continue;
+      out[l.id] = lessonPartState(l, { listenDone: !!(progress[l.id] && progress[l.id].completed), voice: voice[l.id] || {}, writing: writing[l.id] || null, readAloudReview: c.settings.readAloudReview });
+    }
+    return out;
+  }
+  const writingOut = (r, c, L) => ({ id: r.id, lessonId: r.lesson_id, course: r.course || '', task: r.task || '', text: r.body || '', words: Number(r.words) || 0, status: r.status, comment: r.comment || '',
+    markedBy: r.marked_by || '', markedAt: r.marked_at ? iso(r.marked_at) : '', at: iso(r.created_at), retryOf: r.retry_of || '', canMark: canMark(c, L) });
+
+  /* the learner's own submissions for one lesson (and the mentor's comments) */
+  app.get('/api/spoken/lesson/:id/parts', async (req, res) => {
+    try {
+      const c = await ctx(req, res); if (!c) return;
+      const L = await learner(String(req.query.learner || ''), false); if (!L) return res.status(404).json({ error: 'Learner not found.' });
+      if (!canHear(c, L) && !canLearnAs(c, L)) return deny(res);
+      const ct = await content(); const hit = ct.lessonIx.get(req.params.id);
+      if (!hit) return res.status(404).json({ error: 'Lesson not found.' });
+      const pr = await sql`SELECT completed FROM se_progress WHERE learner_id = ${L.key} AND lesson_id = ${hit.l.id}`;
+      const { voice, writing } = await partRows(L);
+      const v = voice[hit.l.id] || {}, w = writing[hit.l.id] || null;
+      const state = lessonPartState(hit.l, { listenDone: !!(pr[0] && Number(pr[0].completed)), voice: v, writing: w, readAloudReview: c.settings.readAloudReview });
+      const wRow = w ? (await sql`SELECT * FROM se_writing WHERE id = ${w.id}`)[0] : null;
+      return res.json({ state, read: v.read || null, speak: v.speak || null, writing: wRow ? writingOut(wRow, c, L) : null,
+        minWords: (hit.l.write && hit.l.write.minWords) || c.settings.writeMinWords[L.kind === 'T' ? 'T' : 'S'], readAloudReview: c.settings.readAloudReview });
+    } catch (e) { return fail(res, e, 'lesson parts'); }
+  });
+
+  /* a learner sends a Write Right answer */
+  app.post('/api/spoken/writing', async (req, res) => {
+    try {
+      const c = await ctx(req, res); if (!c) return;
+      if (!noImpersonation(req, res)) return;
+      const L = await learnerFromBody(c, req, res); if (!L) return;
+      const b = req.body || {};
+      const ct = await content(); const hit = ct.lessonIx.get(String(b.lessonId || ''));
+      if (!hit || hit.c.key[0] !== L.kind || !lessonParts(hit.l).includes('write')) return res.status(400).json({ error: 'This lesson has no Write Right part.' });
+      if (L.kind === 'S' && !c.settings.partsForStudents) return deny(res, 'The school has switched this part off for students.');
+      if (!isReleased(ct, c.settings, hit.c.key)) return deny(res, 'This level is waiting for the Principal\'s review.');
+      const minW = intIn(hit.l.write.minWords, 1, 400, c.settings.writeMinWords[L.kind === 'T' ? 'T' : 'S']);
+      const w = checkWriting(b.text, minW); if (!w.ok) return res.status(400).json({ error: w.error });
+      const prev = (await sql`SELECT id, status FROM se_writing WHERE learner_id = ${L.key} AND lesson_id = ${hit.l.id} ORDER BY created_at DESC LIMIT 1`)[0];
+      if (prev && prev.status === 'waiting') return res.status(400).json({ error: 'Your answer is already with the mentor. Please wait for the check.' });
+      if (prev && prev.status === 'approved') return res.status(400).json({ error: 'This answer is already approved.' });
+      const n = (await sql`SELECT COUNT(*) AS n FROM se_writing WHERE learner_id = ${L.key} AND created_at >= ${todayStr() + ' 00:00:00'}`)[0];
+      if (Number((n || {}).n || 0) >= 20) return res.status(429).json({ error: 'That is enough writing for today. Please try again tomorrow.' });
+      const id = sortableId('swr_');
+      await sql`INSERT INTO se_writing (id, learner_id, lesson_id, course, task, body, words, status, retry_of, by_user) VALUES (${id}, ${L.key}, ${hit.l.id}, ${hit.c.key}, ${clean(hit.l.write.task, 1000)},
+        ${w.text}, ${w.words}, 'waiting', ${prev && prev.status === 'returned' ? prev.id : null}, ${who(req)})`;
+      if (prev && prev.status === 'returned') await sql`UPDATE se_writing SET status = 'retried' WHERE id = ${prev.id}`;
+      return res.json({ ok: true, id });
+    } catch (e) { return fail(res, e, 'writing save'); }
+  });
+
+  /* the mentor's queue of Write Right answers (oldest first) */
+  app.get('/api/spoken/writing/queue', async (req, res) => {
+    try {
+      const c = await ctx(req, res); if (!c) return;
+      if (!c.caps.markVoice) return deny(res, 'You cannot check writing.');
+      const rows = await sql`SELECT * FROM se_writing WHERE status = 'waiting' ORDER BY created_at LIMIT 400`;
+      const seen = new Map(), out = [];
+      for (const r of rows) {
+        if (!seen.has(r.learner_id)) seen.set(r.learner_id, await learner(r.learner_id, false));
+        const L = seen.get(r.learner_id);
+        if (!L || !canMark(c, L)) continue;
+        out.push(Object.assign(writingOut(r, c, L), { learner: { key: L.key, name: L.name, className: L.className, section: L.section, level: L.level, track: L.track } }));
+      }
+      return res.json({ rows: out });
+    } catch (e) { return fail(res, e, 'writing queue'); }
+  });
+
+  /* approve, or send back with what to correct */
+  app.post('/api/spoken/writing/:id/mark', async (req, res) => {
+    try {
+      const c = await ctx(req, res); if (!c) return;
+      if (!noImpersonation(req, res)) return;
+      const r = (await sql`SELECT * FROM se_writing WHERE id = ${req.params.id}`)[0];
+      if (!r) return res.status(404).json({ error: 'Answer not found.' });
+      const L = await learner(r.learner_id, false);
+      if (!L || !canMark(c, L)) return deny(res, 'You cannot check this answer.');
+      if (r.status !== 'waiting') return res.status(400).json({ error: 'This answer has already been checked.' });
+      const b = req.body || {}; const approve = b.approve === true; const comment = clean(b.comment, 1000);
+      if (!approve && comment.length < 3) return res.status(400).json({ error: 'Write what to correct, so the learner can try again.' });
+      await sql`UPDATE se_writing SET status = ${approve ? 'approved' : 'returned'}, comment = ${comment || null}, marked_by = ${who(req)}, marked_role = ${c.role}, marked_at = ${new Date().toISOString()} WHERE id = ${r.id}`;
+      return res.json({ ok: true });
+    } catch (e) { return fail(res, e, 'writing mark'); }
+  });
+
   /* ======================= Phase 3: Teacher Growth link and admissions figures ======================= */
   /** The Spoken English part of Teacher Growth, for teachers who take the course. Skipped teachers (Telugu, Hindi, PET...) are never in
    *  the list, so they get no line at all. The Teacher Growth screen adds it only when it raises the score (see addOnly). */
