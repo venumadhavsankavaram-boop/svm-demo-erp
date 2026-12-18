@@ -527,7 +527,7 @@ test('four-part lessons: which parts, their state, writing check, video links an
 test('four-part content: every parts file points at a real lesson, every part is valid, its questions mark right, and finished levels have all four parts', () => {
   const dir = path.join(root, 'addons', 'spoken-english', 'parts');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')) : [];
-  const all = S.loadCourseFiles(); const DONE = ['T-F'];
+  const all = S.loadCourseFiles(); const DONE = ['T-F', 'T-L1'];
   for (const f of files) {
     const key = f.replace('.json', ''); assert.ok(all[key], 'parts file for a real level: ' + f);
     const parts = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); const ids = new Set(all[key].units.flatMap(u => u.lessons.map(l => l.id)));
