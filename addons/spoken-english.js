@@ -124,12 +124,13 @@ export const DEFAULT_SETTINGS = {
   skipStaffIds: [],             // the Principal skips these teachers by name
   includeStaffIds: [],          // ...and always includes these (for example a Telugu teacher who also teaches English)
   teachingStaffOnly: true,      // drivers, helpers, office staff (no subject, no class, not called Teacher) are never counted
-  // Four-part lessons: Listen Keenly, Read Aloud, Speak Well, Write Right. Speak Well and Write Right go to a mentor to approve.
+  // Four-part lessons: Tune In, Read Out, Talk Time, Pen It Down. Talk Time and Pen It Down go to a mentor to approve.
   fourParts: true,              // show the four parts in lessons that have them
-  readAloudReview: true,        // Read Aloud recordings also go to the mentor (off = the learner only practises and listens back)
-  partsForStudents: true,       // students get the Speak Well and Write Right parts too (children still need a parent's consent to record)
+  readAloudReview: true,        // Read Out recordings also go to the mentor (off = the learner only practises and listens back)
+  partsForStudents: true,       // students get the Talk Time and Pen It Down parts too (children still need a parent's consent to record)
   approvalBeforeNext: false,    // off = the learner can go on while the mentor checks; on = the next lesson waits for approval
-  writeMinWords: { T: 40, S: 15 },  // shortest Write Right answer (a lesson can ask for more)
+  writeMinWords: { T: 40, S: 15 },  // shortest Pen It Down answer (a lesson can ask for more)
+  partNames: { listen: '', read: '', speak: '', write: '' },  // a school's own names for the four parts (empty = the built-in names)
   introVideo: '',               // a school's own welcome video for the course (YouTube or an https video link)
 };
 
@@ -198,6 +199,7 @@ export function normalizeSettings(raw) {
     reportMinStudents: intIn(s.reportMinStudents, 5, 500, d.reportMinStudents),
     fourParts: bool('fourParts'), readAloudReview: bool('readAloudReview'), partsForStudents: bool('partsForStudents'), approvalBeforeNext: bool('approvalBeforeNext'),
     writeMinWords: perLevel(s.writeMinWords, d.writeMinWords, 1, 400),
+    partNames: Object.fromEntries(['listen', 'read', 'speak', 'write'].map(k => [k, clean((s.partNames || {})[k], 30)])),
     introVideo: videoEmbed(s.introVideo) ? clean(s.introVideo, 300) : '',
   };
 }
@@ -248,9 +250,9 @@ export function voicePromptFor(unit, track) {
     ? { en: `Record yourself speaking as you would in class about "${topic}". Say 4 to 6 sentences, clearly and at a steady pace.`, te: `"${topic}" గురించి తరగతిలో మాట్లాడినట్టు 4 నుండి 6 వాక్యాలు స్పష్టంగా రికార్డ్ చేయండి.`, examples }
     : { en: `Talk about "${topic}". Say 4 or 5 sentences. You can use the sentences from this unit.`, te: `"${topic}" గురించి 4 లేదా 5 వాక్యాలు మాట్లాడండి. ఈ యూనిట్ వాక్యాలను వాడవచ్చు.`, examples };
 }
-/* ---------- four-part lessons: Listen Keenly, Read Aloud, Speak Well, Write Right ---------- */
+/* ---------- four-part lessons: Tune In, Read Out, Talk Time, Pen It Down ---------- */
 export const PARTS = ['listen', 'read', 'speak', 'write'];
-export const PART_NAMES = { listen: { en: 'Listen Keenly', te: 'శ్రద్ధగా వినండి' }, read: { en: 'Read Aloud', te: 'గట్టిగా చదవండి' }, speak: { en: 'Speak Well', te: 'బాగా మాట్లాడండి' }, write: { en: 'Write Right', te: 'సరిగ్గా రాయండి' } };
+export const PART_NAMES = { listen: { en: 'Tune In', te: 'విని అర్థం చేసుకోండి' }, read: { en: 'Read Out', te: 'పైకి చదవండి' }, speak: { en: 'Talk Time', te: 'మాట్లాడే సమయం' }, write: { en: 'Pen It Down', te: 'రాసి చూపండి' } };
 /** Which of the four parts this lesson has. */
 export function lessonParts(l) {
   const o = l || {}; const out = [];
@@ -283,7 +285,7 @@ export function lessonPartState(l, { listenDone = false, voice = {}, writing = n
   return out;
 }
 export const wordCount = (t) => (String(t || '').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
-/** A Write Right answer: long enough, not too long, mostly English letters. */
+/** A Pen It Down answer: long enough, not too long, mostly English letters. */
 export function checkWriting(text, minWords) {
   const t = clean(text, 6000);
   const n = wordCount(t);
@@ -309,19 +311,19 @@ export function videoEmbed(url) {
 /** Checks the four-part fields of a lesson. Returns an error message or null. */
 export function validateParts(l) {
   if (l.listen != null) {
-    if (typeof l.listen !== 'object' || !Array.isArray(l.listen.lines) || !l.listen.lines.length) return 'Listen Keenly needs "lines": a list like {"who": "Ravi", "text": "Good morning."}.';
-    if (l.listen.lines.some(x => !x || !clean(x.text, 600))) return 'Every Listen Keenly line needs "text".';
+    if (typeof l.listen !== 'object' || !Array.isArray(l.listen.lines) || !l.listen.lines.length) return 'Tune In needs "lines": a list like {"who": "Ravi", "text": "Good morning."}.';
+    if (l.listen.lines.some(x => !x || !clean(x.text, 600))) return 'Every Tune In line needs "text".';
     const its = Array.isArray(l.listen.items) ? l.listen.items : [];
-    for (let i = 0; i < its.length; i++) { const e = validateItem(its[i]); if (e) return `Listen Keenly question ${i + 1}: ${e}`; }
+    for (let i = 0; i < its.length; i++) { const e = validateItem(its[i]); if (e) return `Tune In question ${i + 1}: ${e}`; }
   }
-  if (l.readAloud != null && (typeof l.readAloud !== 'object' || !clean(l.readAloud.text, 4000))) return 'Read Aloud needs "text".';
-  if (l.speak != null && (typeof l.speak !== 'object' || !clean(l.speak.task, 1000))) return 'Speak Well needs "task".';
-  if (l.write != null && (typeof l.write !== 'object' || !clean(l.write.task, 1000))) return 'Write Right needs "task".';
+  if (l.readAloud != null && (typeof l.readAloud !== 'object' || !clean(l.readAloud.text, 4000))) return 'Read Out needs "text".';
+  if (l.speak != null && (typeof l.speak !== 'object' || !clean(l.speak.task, 1000))) return 'Talk Time needs "task".';
+  if (l.write != null && (typeof l.write !== 'object' || !clean(l.write.task, 1000))) return 'Pen It Down needs "task".';
   if (l.picture != null && (typeof l.picture !== 'object' || !/^[a-z-]{2,30}$/.test(String(l.picture.scene || '')))) return 'The picture needs a "scene" name such as "staffroom".';
   if (l.video != null && l.video !== '' && !videoEmbed(l.video)) return 'The video must be a YouTube link or an https link to an .mp4 file.';
   return null;
 }
-/** Every marked question of a lesson: the Listen Keenly questions first, then the practice. */
+/** Every marked question of a lesson: the Tune In questions first, then the practice. */
 export const lessonItems = (l) => [...((l && l.listen && Array.isArray(l.listen.items)) ? l.listen.items : []), ...((l && l.exercises) || [])];
 
 /** Is this a recording we accept? Base64 text, an audio type, and a sensible size. */
@@ -877,7 +879,7 @@ export function installRoutes(app, d) {
     await sql`CREATE TABLE IF NOT EXISTS se_voice_audio (voice_id VARCHAR(40) PRIMARY KEY, data MEDIUMTEXT NOT NULL)`;
     await sql`CREATE TABLE IF NOT EXISTS se_voice_log (id VARCHAR(40) PRIMARY KEY, voice_id VARCHAR(40), learner_id VARCHAR(200), action VARCHAR(16) NOT NULL, detail TEXT, by_name VARCHAR(200), by_role VARCHAR(60),
       at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_sevl_v (voice_id), INDEX idx_sevl_l (learner_id, at))`;
-    // Write Right answers: the text stays (it is not a recording), the mentor approves or sends back with a comment
+    // Pen It Down answers: the text stays (it is not a recording), the mentor approves or sends back with a comment
     await sql`CREATE TABLE IF NOT EXISTS se_writing (id VARCHAR(40) PRIMARY KEY, learner_id VARCHAR(200) NOT NULL, lesson_id VARCHAR(80) NOT NULL, course VARCHAR(8), task TEXT, body MEDIUMTEXT NOT NULL,
       words INT NOT NULL DEFAULT 0, status VARCHAR(12) NOT NULL DEFAULT 'waiting', comment TEXT, marked_by VARCHAR(200), marked_role VARCHAR(60), marked_at DATETIME NULL, retry_of VARCHAR(40),
       by_user VARCHAR(200), created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, INDEX idx_sew_l (learner_id, lesson_id), INDEX idx_sew_s (status, created_at))`;
@@ -1837,7 +1839,7 @@ export function installRoutes(app, d) {
       const b = req.body || {};
       if (L.kind === 'S' && !(await consentOf(L.ref)).given) return res.status(403).json({ error: 'A parent needs to give consent before voice notes can be recorded.', needConsent: true });
       const ct = await content();
-      // a lesson part (Read Aloud or Speak Well) or a unit's voice note
+      // a lesson part (Read Out or Talk Time) or a unit's voice note
       const part = ['read', 'speak'].includes(b.part) ? b.part : '';
       const lhit = part ? ct.lessonIx.get(String(b.lessonId || '')) : null;
       if (part && (!lhit || lhit.c.key[0] !== L.kind || !lessonParts(lhit.l).includes(part))) return res.status(400).json({ error: 'This lesson has no such part.' });
@@ -1855,14 +1857,14 @@ export function installRoutes(app, d) {
       let retryOf = null;
       if (b.retryOf) { const r = (await sql`SELECT id, learner_id FROM se_voice WHERE id = ${String(b.retryOf).slice(0, 40)}`)[0]; if (r && r.learner_id === L.key) retryOf = r.id; }
       const id = sortableId('svn_');
-      const promptText = part === 'read' ? 'Read Aloud: ' + clean(lhit.l.readAloud.text, 3000) : part === 'speak' ? 'Speak Well: ' + clean(lhit.l.speak.task, 1000) : voicePromptFor(hit.u, L.track).en;
-      // Read Aloud with mentor review switched off: the recording is kept only as practice and counts as done
+      const promptText = part === 'read' ? 'Read Out: ' + clean(lhit.l.readAloud.text, 3000) : part === 'speak' ? 'Talk Time: ' + clean(lhit.l.speak.task, 1000) : voicePromptFor(hit.u, L.track).en;
+      // Read Out with mentor review switched off: the recording is kept only as practice and counts as done
       const status = part === 'read' && !c.settings.readAloudReview ? 'marked' : 'waiting';
       await sql`INSERT INTO se_voice (id, learner_id, unit_id, course, prompt, mime, bytes, seconds, status, retry_of, by_user) VALUES (${id}, ${L.key}, ${part ? partRef(lhit.l.id, part) : hit.u.id}, ${hit.c.key},
         ${promptText}, ${a.mime}, ${a.bytes}, ${secs}, ${status}, ${retryOf}, ${who(req)})`;
       await sql`INSERT INTO se_voice_audio (voice_id, data) VALUES (${id}, ${String(b.audio)})`;
       if (retryOf) await sql`UPDATE se_voice SET status = 'retried' WHERE id = ${retryOf} AND status = 'returned'`;
-      await logVoice(id, L.key, 'recorded', part ? `${secs} seconds, ${PART_NAMES[part].en}, lesson ${lhit.l.id}` : `${secs} seconds, unit ${hit.u.no}`, req, c.role);
+      await logVoice(id, L.key, 'recorded', part ? `${secs} seconds, ${c.settings.partNames[part] || PART_NAMES[part].en}, lesson ${lhit.l.id}` : `${secs} seconds, unit ${hit.u.no}`, req, c.role);
       return res.json({ ok: true, id });
     } catch (e) { return fail(res, e, 'voice save'); }
   });
@@ -1993,8 +1995,8 @@ export function installRoutes(app, d) {
       return res.json({ log: rows.map(r => ({ voiceId: r.voice_id || '', action: r.action, detail: r.detail || '', by: r.by_name || '', role: r.by_role || '', at: iso(r.at) })) });
     } catch (e) { return fail(res, e, 'voice log'); }
   });
-  /* ======================= Four-part lessons: Read Aloud, Speak Well, Write Right ======================= */
-  /** The newest Read Aloud / Speak Well recording and Write Right answer of each lesson, for one learner. */
+  /* ======================= Four-part lessons: Read Out, Talk Time, Pen It Down ======================= */
+  /** The newest Read Out / Talk Time recording and Pen It Down answer of each lesson, for one learner. */
   async function partRows(L) {
     const v = await sql`SELECT id, unit_id, status, comment, created_at FROM se_voice WHERE learner_id = ${L.key} AND unit_id LIKE ${'%#%'} ORDER BY created_at`;
     const w = await sql`SELECT id, lesson_id, status, comment, words, created_at FROM se_writing WHERE learner_id = ${L.key} ORDER BY created_at`;
@@ -2034,7 +2036,7 @@ export function installRoutes(app, d) {
     } catch (e) { return fail(res, e, 'lesson parts'); }
   });
 
-  /* a learner sends a Write Right answer */
+  /* a learner sends a Pen It Down answer */
   app.post('/api/spoken/writing', async (req, res) => {
     try {
       const c = await ctx(req, res); if (!c) return;
@@ -2042,7 +2044,7 @@ export function installRoutes(app, d) {
       const L = await learnerFromBody(c, req, res); if (!L) return;
       const b = req.body || {};
       const ct = await content(); const hit = ct.lessonIx.get(String(b.lessonId || ''));
-      if (!hit || hit.c.key[0] !== L.kind || !lessonParts(hit.l).includes('write')) return res.status(400).json({ error: 'This lesson has no Write Right part.' });
+      if (!hit || hit.c.key[0] !== L.kind || !lessonParts(hit.l).includes('write')) return res.status(400).json({ error: 'This lesson has no Pen It Down part.' });
       if (L.kind === 'S' && !c.settings.partsForStudents) return deny(res, 'The school has switched this part off for students.');
       if (!isReleased(ct, c.settings, hit.c.key)) return deny(res, 'This level is waiting for the Principal\'s review.');
       const minW = intIn(hit.l.write.minWords, 1, 400, c.settings.writeMinWords[L.kind === 'T' ? 'T' : 'S']);
@@ -2060,7 +2062,7 @@ export function installRoutes(app, d) {
     } catch (e) { return fail(res, e, 'writing save'); }
   });
 
-  /* the mentor's queue of Write Right answers (oldest first) */
+  /* the mentor's queue of Pen It Down answers (oldest first) */
   app.get('/api/spoken/writing/queue', async (req, res) => {
     try {
       const c = await ctx(req, res); if (!c) return;

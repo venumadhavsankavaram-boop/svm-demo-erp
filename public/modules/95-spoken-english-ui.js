@@ -304,7 +304,7 @@
     P.keys = stepKeys(d.lesson);
     drawPlayer();
   }
-  /* A four-part lesson: Learn, Listen Keenly, Read Aloud, Speak Well, Write Right, Practise, Finish. An older lesson keeps its five steps. */
+  /* A four-part lesson: Learn, Tune In, Read Out, Talk Time, Pen It Down, Practise, Finish. An older lesson keeps its five steps. */
   const fourOn = (l) => !!(window.SEM && S.cfg && S.cfg.settings.fourParts && l.parts && l.parts.length);
   function stepKeys(l){
     if(!fourOn(l)) return ['goal', 'words', 'read', 'practise', 'say'];
@@ -319,9 +319,10 @@
     return k;
   }
   const STEP_NAMES = { goal: () => t('goal'), words: () => t('words'), read: () => t('read'), practise: () => t('practise'), say: () => t('say'), learn: () => tt('Learn', 'నేర్చుకోండి'),
-    listen: () => '🎧 ' + tt('Listen Keenly', 'శ్రద్ధగా వినండి'), readAloud: () => '📖 ' + tt('Read Aloud', 'గట్టిగా చదవండి'), speak: () => '🗣️ ' + tt('Speak Well', 'బాగా మాట్లాడండి'), write: () => '✍️ ' + tt('Write Right', 'సరిగ్గా రాయండి') };
+    listen: () => '🎧 ' + pnm('listen'), readAloud: () => '📖 ' + pnm('read'), speak: () => '🗣️ ' + pnm('speak'), write: () => '✍️ ' + pnm('write') };
+  const pnm = p => window.SEM ? SEM.pn(p) : p;
   const curKey = () => P.keys[P.step];
-  /** The marked questions of the step on screen (Listen Keenly questions or the practice). */
+  /** The marked questions of the step on screen (Tune In questions or the practice). */
   const stepItems = () => curKey() === 'listen' ? ((P.lesson.listen && P.lesson.listen.items) || []) : curKey() === 'practise' ? P.lesson.exercises : [];
   function drawPlayer(){
     const l = P.lesson; const key = curKey();
@@ -753,11 +754,13 @@
         <label>Who may mark teachers' voice notes (as well as the Principal and Admin)<select id="seS_assess" multiple size="5" ${canSet ? '' : 'disabled'}>${staff.map(x => `<option value="${esc(x.key.slice(2))}" ${(s.voiceAssessorIds || []).includes(x.key.slice(2)) ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
         <p class="se-hint">Who can listen: the learner (for a child, the family login), the child's English teacher, the Principal and the Admin. Every listen is logged. The scores and comments stay after a recording is deleted.</p>
         <b style="font-size:.82rem">Marking rubric</b>${rubricEditor(canSet)}</div></div>
-      <div class="se-card"><h4>🎧📖🗣️✍️ Four-part lessons</h4><div class="se-f">${chk('fourParts', 'Lessons in four parts', 'Listen Keenly, Read Aloud, Speak Well and Write Right, each with pictures and a how-to guide. Speak Well and Write Right go to the mentor (the English teacher; for teachers, the Principal or the people named above).')}
-        ${chk('readAloudReview', 'Read Aloud also goes to the mentor', 'Off: the learner records, listens back and compares with the model reading; nobody else hears it.')}
-        ${chk('partsForStudents', 'Students do Speak Well and Write Right too', 'Children still need a parent\'s consent before any recording.')}
+      <div class="se-card"><h4>🎧📖🗣️✍️ Four-part lessons</h4><div class="se-f">${chk('fourParts', 'Lessons in four parts', 'Tune In, Read Out, Talk Time and Pen It Down, each with pictures and a how-to guide. Talk Time and Pen It Down go to the mentor (the English teacher; for teachers, the Principal or the people named above).')}
+        ${chk('readAloudReview', 'Read Out also goes to the mentor', 'Off: the learner records, listens back and compares with the model reading; nobody else hears it.')}
+        ${chk('partsForStudents', 'Students do Talk Time and Pen It Down too', 'Children still need a parent\'s consent before any recording.')}
         ${chk('approvalBeforeNext', 'Wait for approval before the next lesson', 'Off (recommended): learners keep going while the mentor checks. On: the next lesson opens only after every part of the last one is approved.')}
-        <div class="se-grid2"><label>Write Right: fewest words for teachers<input type="number" id="seS_wmT" min="1" max="400" value="${s.writeMinWords ? s.writeMinWords.T : 40}" ${canSet ? '' : 'disabled'}></label><label>Write Right: fewest words for students<input type="number" id="seS_wmS" min="1" max="400" value="${s.writeMinWords ? s.writeMinWords.S : 15}" ${canSet ? '' : 'disabled'}></label></div>
+        <div class="se-grid2"><label>Pen It Down: fewest words for teachers<input type="number" id="seS_wmT" min="1" max="400" value="${s.writeMinWords ? s.writeMinWords.T : 40}" ${canSet ? '' : 'disabled'}></label><label>Pen It Down: fewest words for students<input type="number" id="seS_wmS" min="1" max="400" value="${s.writeMinWords ? s.writeMinWords.S : 15}" ${canSet ? '' : 'disabled'}></label></div>
+        <b style="font-size:.82rem">Names of the four parts (leave empty for the built-in names)</b>
+        <div class="se-grid2">${['listen', 'read', 'speak', 'write'].map(k => `<label>${{ listen: '🎧 Tune In', read: '📖 Read Out', speak: '🗣️ Talk Time', write: '✍️ Pen It Down' }[k]}<input id="seS_pn_${k}" maxlength="30" value="${esc((s.partNames || {})[k] || '')}" ${canSet ? '' : 'disabled'}></label>`).join('')}</div>
         <label>School's welcome video (optional: a YouTube link or an https link to an .mp4 file)<input id="seS_introVideo" maxlength="300" value="${esc(s.introVideo || '')}" placeholder="YouTube or .mp4 link" ${canSet ? '' : 'disabled'}></label>
         <p class="se-hint">A video for one lesson goes in that lesson (Content → Edit → "video"). Pictures and the how-to animations are built in and work on slow internet.</p></div></div>
       <div class="se-card"><h4>📈 Teacher Growth and reports</h4><div class="se-f">${chk('growthOn', 'Add Spoken English to Teacher Growth', 'For teachers who take the course: their own progress and their English classes\' progress. It is counted only when it RAISES the teacher\'s score, so it can never lower anyone. Teachers who skip Spoken English get no line at all. Nothing shows until the teachers\' course is open.')}
@@ -784,6 +787,7 @@
     ['growthWeight', 'reportMinStudents'].forEach(k => { b[k] = Number($('seS_' + k).value); });
     ['fourParts', 'readAloudReview', 'partsForStudents', 'approvalBeforeNext'].forEach(k => { if($('seS_' + k)) b[k] = $('seS_' + k).checked; });
     if($('seS_wmT')) b.writeMinWords = { T: Number($('seS_wmT').value), S: Number($('seS_wmS').value) };
+    if($('seS_pn_listen')) b.partNames = Object.fromEntries(['listen', 'read', 'speak', 'write'].map(k => [k, $('seS_pn_' + k).value.trim()]));
     if($('seS_introVideo')) b.introVideo = $('seS_introVideo').value;
     b.voiceAssessorIds = Array.from(($('seS_assess') || { selectedOptions: [] }).selectedOptions).map(o => o.value);
     ['voicePerWeek', 'voiceMinSeconds', 'voiceMaxSeconds', 'voiceLevelUpCount', 'voiceLevelUpAvg', 'spotCheckPerMonth'].forEach(k => { b[k] = Number($('seS_' + k).value); });
@@ -997,7 +1001,7 @@
     h += spot ? `<p class="se-hint">Listen again to a few notes marked by others this month and check the marks are fair. ${d.spotLeft} left this month (Settings → Voice notes).</p>`
       : `<p class="se-hint">Oldest first. Listen, then give 1 to 4 on each skill. The rubric words show beside every score.</p>`;
     h += d.rows.length ? `<div class="se-card">${d.rows.map(n => `<div class="se-step"><div><b>${esc(n.learner.name)}</b> ${n.learner.className ? `<span class="se-tag">${esc(n.learner.className + ' ' + n.learner.section)}</span>` : `<span class="se-tag">${esc(n.learner.track === 'teacher' ? 'Teacher' : '')}</span>`}
-        <small>${n.part ? `<b>${n.part === 'read' ? '📖 Read Aloud' : '🗣️ Speak Well'}</b> · ` : ''}${esc(dmy(n.at.slice(0, 10)))} · ${n.seconds} s · ${esc(String(n.prompt).slice(0, 140))}${spot ? ` · marked ${n.avg} / 4 by ${esc(n.markedBy)}` : ''}${n.retryOf ? ' · second try' : ''}</small></div>
+        <small>${n.part ? `<b>${n.part === 'read' ? '📖 ' + esc(pnm('read')) : '🗣️ ' + esc(pnm('speak'))}</b> · ` : ''}${esc(dmy(n.at.slice(0, 10)))} · ${n.seconds} s · ${esc(String(n.prompt).slice(0, 140))}${spot ? ` · marked ${n.avg} / 4 by ${esc(n.markedBy)}` : ''}${n.retryOf ? ' · second try' : ''}</small></div>
         <button class="se-btn pri" onclick="SE.markVoice('${esc(n.id)}',${spot ? 'true' : 'false'})">${spot ? 'Check' : 'Mark'}</button></div>`).join('')}</div>`
       : `<div class="se-note">${esc(spot ? 'Nothing to spot-check right now.' : 'No recordings are waiting. Well done!')}</div>`;
     if(!spot && window.SEM && S.cfg.settings.fourParts) h += await SEM.writingQueue();

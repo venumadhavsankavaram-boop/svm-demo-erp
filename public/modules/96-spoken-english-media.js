@@ -3,10 +3,10 @@
 /* ============================================================================
    Spoken English - pictures, how-to guides and the four lesson parts (add-on; only sent to schools that have it).
    Every lesson can have four parts, each checked by a mentor:
-     🎧 Listen Keenly   a short conversation read out by the phone's own voice, then questions (marked straight away)
-     📖 Read Aloud      read a passage, record it, listen back, send it to the mentor (or practise only: a school setting)
-     🗣️ Speak Well      a speaking task with ideas; record and send to the mentor, who marks it on the rubric
-     ✍️ Write Right     a short writing task; the mentor approves it or sends it back with what to correct
+     🎧 Tune In   a short conversation read out by the phone's own voice, then questions (marked straight away)
+     📖 Read Out      read a passage, record it, listen back, send it to the mentor (or practise only: a school setting)
+     🗣️ Talk Time      a speaking task with ideas; record and send to the mentor, who marks it on the rubric
+     ✍️ Pen It Down     a short writing task; the mentor approves it or sends it back with what to correct
    Pictures are drawn here as SVG (no image files, so they load fast on slow internet). The how-to guides are short
    animations with the steps read aloud. A school can add its own video to any lesson (YouTube or an https .mp4 link).
    The rules (who may hear, consent, approval, the 60-day delete) are enforced by addons/spoken-english.js.
@@ -103,25 +103,25 @@
 
   /* ======================= how-to guides (short animations, steps read aloud) ======================= */
   const GUIDES = {
-    listen: { icon: '🎧', en: 'Listen Keenly', te: 'శ్రద్ధగా వినండి', steps: [
+    listen: { icon: '🎧', en: 'Tune In', te: 'విని అర్థం చేసుకోండి', steps: [
       ['Press ▶ Play conversation. Listen once without reading.', '▶ నొక్కి ముందు చదవకుండా ఒకసారి వినండి.'],
       ['Play it again and follow the words on screen. Tap 🐢 to hear it slowly.', 'మళ్ళీ విని, తెరపై పదాలను అనుసరించండి. నెమ్మదిగా వినడానికి 🐢 నొక్కండి.'],
       ['Answer the questions. You see right or not yet straight away, with the reason.', 'ప్రశ్నలకు జవాబివ్వండి. సరైనదా కాదా వెంటనే కారణంతో తెలుస్తుంది.'],
       ['Wrong answers go to your mistakes library, so you practise them again later.', 'తప్పు జవాబులు మీ తప్పుల జాబితాకు వెళ్తాయి, మళ్ళీ సాధన చేస్తారు.']] },
-    read: { icon: '📖', en: 'Read Aloud', te: 'గట్టిగా చదవండి', steps: [
+    read: { icon: '📖', en: 'Read Out', te: 'పైకి చదవండి', steps: [
       ['Press 🔊 to hear the passage read well. Notice the pauses at commas and full stops.', '🔊 నొక్కి పాఠం వినండి. కామా, ఫుల్ స్టాప్ దగ్గర విరామం గమనించండి.'],
       ['Tap any word you are not sure of to hear it alone.', 'తెలియని పదాన్ని తాకి విడిగా వినండి.'],
       ['Press 🔴 Record and read the whole passage aloud, clearly and not too fast.', '🔴 నొక్కి పాఠం మొత్తం స్పష్టంగా, నెమ్మదిగా చదవండి.'],
       ['Listen to yourself. Happy? Send it to your mentor. Not happy? Record again.', 'మీ రికార్డింగ్ వినండి. బాగుంటే మెంటర్‌కు పంపండి, లేకపోతే మళ్ళీ రికార్డ్ చేయండి.']] },
-    speak: { icon: '🗣️', en: 'Speak Well', te: 'బాగా మాట్లాడండి', steps: [
+    speak: { icon: '🗣️', en: 'Talk Time', te: 'మాట్లాడే సమయం', steps: [
       ['Read the task and the ideas. Think for one minute: what will you say first, next and last?', 'పని, ఆలోచనలు చదవండి. ముందు, తర్వాత, చివర ఏమి చెబుతారో ఒక నిమిషం ఆలోచించండి.'],
       ['Press 🔴 Record. Speak in full sentences. It is fine to pause and correct yourself.', '🔴 నొక్కండి. పూర్తి వాక్యాలలో మాట్లాడండి. ఆగి సరిదిద్దుకోవడం పర్వాలేదు.'],
       ['Listen back, then send it. Your mentor marks pronunciation, fluency, grammar and words.', 'విని పంపండి. మెంటర్ ఉచ్చారణ, ధారాళత, వ్యాకరణం, పదాలకు మార్కులు ఇస్తారు.'],
       ['If it comes back, read the comment, fix that one thing and record again.', 'తిరిగి వస్తే వ్యాఖ్య చదివి, ఆ ఒక్క విషయం సరిచేసి మళ్ళీ రికార్డ్ చేయండి.']] },
-    write: { icon: '✍️', en: 'Write Right', te: 'సరిగ్గా రాయండి', steps: [
+    write: { icon: '✍️', en: 'Pen It Down', te: 'రాసి చూపండి', steps: [
       ['Read the task and the model answer idea. Plan 3 to 5 points.', 'పని చదివి 3 నుండి 5 అంశాలు ప్రణాళిక చేయండి.'],
       ['Write in full sentences. Start each sentence with a capital letter and end it with a full stop.', 'పూర్తి వాక్యాలు రాయండి. పెద్ద అక్షరంతో మొదలుపెట్టి ఫుల్ స్టాప్‌తో ముగించండి.'],
-      ['Read it once aloud before sending. The word count shows how much you have written.', 'పంపే ముందు ఒకసారి గట్టిగా చదవండి. పదాల సంఖ్య కనిపిస్తుంది.'],
+      ['Read it once aloud before sending. The word count shows how much you have written.', 'పంపే ముందు ఒకసారి పైకి చదవండి. పదాల సంఖ్య కనిపిస్తుంది.'],
       ['Your mentor approves it or sends it back with what to correct.', 'మెంటర్ ఆమోదిస్తారు లేదా సరిచేయాల్సింది చెప్పి తిరిగి పంపుతారు.']] },
   };
   const ANIM = {
@@ -151,7 +151,7 @@
   function howTo(part){
     css(); const g = GUIDES[part]; const h = H(); if(!g || !h) return;
     clearInterval(G.timer); G.k = 0;
-    h.overlay(`<h3>${g.icon} ${esc(tt('How to do it: ' + g.en, g.te + ': ఎలా చేయాలి'))}</h3>
+    h.overlay(`<h3>${g.icon} ${esc(tt('How to do it: ' + pn(part), pn(part) + ': ఎలా చేయాలి'))}</h3>
       <div class="sem-guide">${ANIM[part]}<ol id="semSteps">${g.steps.map((s, i) => `<li id="semS${i}" class="${i === 0 ? 'on' : ''}">${esc(tt(s[0], s[1]))}</li>`).join('')}</ol></div>
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="se-btn pri" onclick="SEM.guideSay('${part}')">🔊 ${esc(tt('Read the steps to me', 'దశలు చదివి వినిపించు'))}</button></div>`, 'semHow');
     G.timer = setInterval(() => { if(!$('semSteps')){ clearInterval(G.timer); return; } G.k = (G.k + 1) % g.steps.length; g.steps.forEach((_, i) => { const li = $('semS' + i); if(li) li.classList.toggle('on', i === G.k); }); }, 3500);
@@ -166,7 +166,7 @@
     return `<div class="sem-video"><video src="${esc(v.src)}" controls preload="none" playsinline></video></div>`;
   }
 
-  /* ======================= Listen Keenly: the conversation ======================= */
+  /* ======================= Tune In: the conversation ======================= */
   const D = { lines: [], i: -1, stop: false, slow: false };
   function dialogueHtml(listen){
     css(); const names = []; (listen.lines || []).forEach(l => { if(l.who && !names.includes(l.who)) names.push(l.who); });
@@ -206,28 +206,30 @@
   /* ======================= status of a part ======================= */
   const ST = { approved: ['✅', 'Approved', 'ఆమోదించారు'], waiting: ['⏳', 'With the mentor', 'మెంటర్ వద్ద ఉంది'], returned: ['↩️', 'Sent back: try again', 'తిరిగి పంపారు: మళ్ళీ ప్రయత్నించండి'], todo: ['○', 'To do', 'చేయాలి'] };
   const PT_ICON = { listen: '🎧', read: '📖', speak: '🗣️', write: '✍️' };
-  const PT_NAME = { listen: ['Listen Keenly', 'శ్రద్ధగా వినండి'], read: ['Read Aloud', 'గట్టిగా చదవండి'], speak: ['Speak Well', 'బాగా మాట్లాడండి'], write: ['Write Right', 'సరిగ్గా రాయండి'] };
+  const PT_NAME = { listen: ['Tune In', 'విని అర్థం చేసుకోండి'], read: ['Read Out', 'పైకి చదవండి'], speak: ['Talk Time', 'మాట్లాడే సమయం'], write: ['Pen It Down', 'రాసి చూపండి'] };
+  /** A part's name: the school's own name if it set one, else the built-in English / Telugu name. */
+  function pn(p){ const h = H(); const own = h && h.S && h.S.cfg && h.S.cfg.settings && h.S.cfg.settings.partNames && h.S.cfg.settings.partNames[p]; return own || (PT_NAME[p] ? tt(PT_NAME[p][0], PT_NAME[p][1]) : p); }
   /** Small badges for a lesson in the course list: 🎧 ✅ 📖 ⏳ ... */
   function partBadges(state){
     if(!state) return ''; css();
-    return `<div class="sem-parts">${['listen', 'read', 'speak', 'write'].filter(p => state[p]).map(p => `<span class="sem-pt ${state[p]}" title="${esc(tt(PT_NAME[p][0], PT_NAME[p][1]) + ': ' + tt(ST[state[p]][1], ST[state[p]][2]))}">${PT_ICON[p]} ${esc(tt(PT_NAME[p][0], PT_NAME[p][1]))} ${ST[state[p]][0]}</span>`).join('')}</div>`;
+    return `<div class="sem-parts">${['listen', 'read', 'speak', 'write'].filter(p => state[p]).map(p => `<span class="sem-pt ${state[p]}" title="${esc(pn(p) + ': ' + tt(ST[state[p]][1], ST[state[p]][2]))}">${PT_ICON[p]} ${esc(pn(p))} ${ST[state[p]][0]}</span>`).join('')}</div>`;
   }
   const statusBox = (st, comment) => !st || st === 'todo' ? '' : `<div class="sem-status ${st}">${ST[st][0]} <b>${esc(tt(ST[st][1], ST[st][2]))}</b>${comment ? `<div style="margin-top:4px">💬 ${esc(comment)}</div>` : ''}</div>`;
 
-  /* ======================= Read Aloud and Speak Well: recording ======================= */
+  /* ======================= Read Out and Talk Time: recording ======================= */
   const R = { part: '', lessonId: '', rec: null, stream: null, chunks: [], blob: null, url: '', secs: 0, started: 0, timer: null, max: 60, min: 20, retryOf: '', info: null };
   const pickMime = () => { try{ for(const m of ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4']) if(window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) return m; }catch(e){} return ''; };
   function stopStream(){ try{ if(R.stream) R.stream.getTracks().forEach(x => x.stop()); }catch(e){} R.stream = null; clearInterval(R.timer); R.timer = null; }
   function cleanup(){ R.cancelled = true; try{ if(R.rec && R.rec.state === 'recording') R.rec.stop(); }catch(e){} stopStream(); }
 
-  /** Fills #semPart for the Read Aloud, Speak Well or Write Right step of the lesson on screen. */
+  /** Fills #semPart for the Read Out, Talk Time or Pen It Down step of the lesson on screen. */
   async function partStep(part){
     css(); const h = H(); if(!h) return ''; const l = h.P.lesson;
     const S = h.S; const te = S.te || (S.cfg && S.cfg.settings.teluguHints);
     let top = '';
     if(part === 'read'){
       const words = new Map((l.words || []).map(w => [String(w.en).toLowerCase(), w.te]));
-      top = `<p class="se-hint">${esc(tt('Listen first, then read it aloud yourself. Tap a word to hear it.', 'ముందు విని, తర్వాత మీరే గట్టిగా చదవండి. పదాన్ని తాకి వినండి.'))}</p>
+      top = `<p class="se-hint">${esc(tt('Listen first, then read it aloud yourself. Tap a word to hear it.', 'ముందు విని, తర్వాత మీరే పైకి చదవండి. పదాన్ని తాకి వినండి.'))}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">${h.sayBtns(l.readAloud.text.replace(/\n/g, ' '))}${howBtn('read')}</div>
         <div class="se-passage" style="font-size:1.1rem;line-height:1.9">${l.readAloud.text.split(/(\s+)/).map(tok => /\S/.test(tok) ? `<span class="se-word" data-w="${esc(tok.replace(/[^A-Za-z']/g, ''))}" data-te="${esc(words.get(tok.replace(/[^A-Za-z']/g, '').toLowerCase()) || '')}" onclick="SE.word(this)">${esc(tok)}</span>` : (tok.includes('\n') ? '<br>' : esc(tok))).join('')}</div><div id="seWordTe" class="se-te"></div>
         ${(l.readAloud.tips || []).length ? `<div class="se-card"><b>💡 ${esc(tt('Tips', 'సూచనలు'))}</b><ul>${l.readAloud.tips.map((x, i) => `<li>${esc(x)}${te && (l.readAloud.tipsTe || [])[i] ? `<br><span class="se-te">${esc(l.readAloud.tipsTe[i])}</span>` : ''}</li>`).join('')}</ul></div>` : ''}`;
@@ -305,7 +307,7 @@
     }catch(e){ toast(e.message); if(btn){ btn.disabled = false; btn.textContent = tt('Send to my mentor', 'మెంటర్‌కు పంపండి'); } }
   }
 
-  /* ======================= Write Right ======================= */
+  /* ======================= Pen It Down ======================= */
   const wcount = t => (String(t || '').match(/[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*/g) || []).length;
   function wc(){ const t = $('semTxt'), o = $('semWc'); if(!t || !o || !R.info) return; const n = wcount(t.value), min = R.info.minWords || 30; o.textContent = tt(`${n} words (at least ${min})`, `${n} పదాలు (కనీసం ${min})`); o.style.color = n >= min ? '#1e7a46' : '#5d6d7e'; }
   async function sendWrite(){
@@ -316,13 +318,13 @@
     catch(e){ toast(e.message); if(btn){ btn.disabled = false; btn.textContent = tt('Send to my mentor', 'మెంటర్‌కు పంపండి'); } }
   }
 
-  /* ======================= the mentor: Write Right answers waiting ======================= */
+  /* ======================= the mentor: Pen It Down answers waiting ======================= */
   const WQ = { rows: {} };
   async function writingQueue(){
     const h = H(); if(!h) return '';
     let d; try{ d = await h.get('/api/spoken/writing/queue'); }catch(e){ return `<div class="se-note">${esc(e.message)}</div>`; }
     WQ.rows = Object.fromEntries(d.rows.map(r => [r.id, r]));
-    return `<div class="se-card"><h4 style="margin-top:0">✍️ Write Right answers waiting</h4>${d.rows.length ? d.rows.map(r => `<div class="se-step"><div><b>${esc(r.learner.name)}</b> ${r.learner.className ? `<span class="se-tag">${esc(r.learner.className + ' ' + r.learner.section)}</span>` : `<span class="se-tag">Teacher</span>`}
+    return `<div class="se-card"><h4 style="margin-top:0">✍️ ${esc(pn('write'))}: ${esc(tt('answers waiting', 'వేచి ఉన్న జవాబులు'))}</h4>${d.rows.length ? d.rows.map(r => `<div class="se-step"><div><b>${esc(r.learner.name)}</b> ${r.learner.className ? `<span class="se-tag">${esc(r.learner.className + ' ' + r.learner.section)}</span>` : `<span class="se-tag">Teacher</span>`}
       <small>${esc(String(r.at).slice(0, 10))} · ${r.words} words · ${esc(r.task.slice(0, 90))}${r.retryOf ? ' · second try' : ''}</small></div><button class="se-btn pri" onclick="SEM.markWrite('${esc(r.id)}')">Check</button></div>`).join('') : '<p class="se-hint">No writing is waiting.</p>'}</div>`;
   }
   function markWrite(id){
@@ -339,5 +341,5 @@
   }
 
   window.SEM = { picture, howTo, guideSay, howBtn, videoHtml, dialogueHtml, playDlg, stopDlg, toggleText, partBadges, partStep, recStart, recStop, recSend, cleanup, wc, sendWrite, writingQueue, markWrite, markWriteSave, SCENE_NAMES, GUIDES, css,
-    PT_ICON, PT_NAME };
+    PT_ICON, PT_NAME, pn };
 })();

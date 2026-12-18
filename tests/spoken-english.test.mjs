@@ -14,6 +14,10 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 test('settings: every default Venu approved is a per-school setting, kept within sane limits', () => {
   const d = S.normalizeSettings({});
   assert.equal(d.studentsOpen, false, 'teachers go first'); assert.equal(d.dailyMinutes, 20); assert.equal(d.dailyLimitOn, false);
+  assert.deepEqual(d.partNames, { listen: '', read: '', speak: '', write: '' }, 'built-in part names unless the school sets its own');
+  assert.equal(S.normalizeSettings({ partNames: { listen: '  Ears Open  ', write: 'x'.repeat(50), bad: 'no' } }).partNames.listen, 'Ears Open');
+  assert.equal(S.normalizeSettings({ partNames: { write: 'x'.repeat(50) } }).partNames.write.length, 30);
+  assert.equal(S.PART_NAMES.listen.en, 'Tune In', 'our own part names, not another programme\'s');
   assert.equal(d.retentionDays, 60); assert.equal(d.leaderboard, false); assert.equal(d.labPeriodsPerWeek, 1); assert.equal(d.onlyReviewed, true);
   const s = S.normalizeSettings({ retentionDays: 2, dailyMinutes: 999, leaderboard: true, minScore: { F: 10, L1: 85 }, englishTeacherIds: ['7', '7', ''], termStart: 'soon', slotPeriod: 'Period 1 '.repeat(20) });
   assert.equal(s.retentionDays, 60); assert.equal(s.dailyMinutes, 20); assert.equal(s.leaderboard, true);
@@ -508,7 +512,7 @@ test('four-part lessons: which parts, their state, writing check, video links an
   assert.equal(st.listen, 'approved'); assert.equal(st.read, 'approved'); assert.equal(st.speak, 'waiting'); assert.equal(st.write, 'approved'); assert.equal(st.all, 'waiting');
   assert.equal(S.lessonPartState(l, { listenDone: true, voice: { read: { status: 'marked' }, speak: { status: 'returned' } }, writing: { status: 'approved' } }).all, 'returned');
   assert.equal(S.lessonPartState(l, { listenDone: true, voice: { read: { status: 'marked' }, speak: { status: 'marked' } }, writing: { status: 'approved' } }).all, 'approved');
-  assert.equal(S.lessonPartState(l, { listenDone: true, readAloudReview: false }).read, 'approved', 'practice-only Read Aloud counts once the lesson is done');
+  assert.equal(S.lessonPartState(l, { listenDone: true, readAloudReview: false }).read, 'approved', 'practice-only Read Out counts once the lesson is done');
   assert.equal(S.wordCount("I don't like it, really."), 5);
   assert.equal(S.checkWriting('Too short.', 5).ok, false); assert.equal(S.checkWriting('one two three four five six', 5).ok, true); assert.equal(S.checkWriting('తెలుగు లో రాసిన వాక్యం ఇది ఐదు పదాలు a b c d e', 5).ok, false, 'English only');
   assert.equal(S.videoEmbed('https://youtu.be/abcDEF12345').src, 'https://www.youtube-nocookie.com/embed/abcDEF12345');
@@ -542,7 +546,7 @@ test('four-part content: every parts file points at a real lesson, every part is
   }
 });
 
-await routeTest('routes: four-part lessons - Read Aloud and Speak Well recordings, Write Right answers, mentor checks, approval before the next lesson', async () => {
+await routeTest('routes: four-part lessons - Read Out and Talk Time recordings, Pen It Down answers, mentor checks, approval before the next lesson', async () => {
   const parts = { listen: { lines: [{ who: 'Ravi', text: 'Good morning.' }, { who: 'Asha', text: 'Good morning, Ravi.' }], items: [{ type: 'pick', prompt: 'Who speaks first?', options: ['Ravi', 'Asha'], answer: 0 }] },
     readAloud: { text: 'Good morning, everyone.' }, speak: { task: 'Greet your class.' }, write: { task: 'Write a greeting.', minWords: 5 }, picture: { scene: 'classroom' } };
   const base = S.loadCourseFiles(); const courses = JSON.parse(JSON.stringify(base));
@@ -555,25 +559,25 @@ await routeTest('routes: four-part lessons - Read Aloud and Speak Well recording
   { const e = boot({ courses, answers: [STAFF, T_OPEN] });
     const r = await call(e.routes, 'GET /api/spoken/lesson/:id', { user: U.teacher, params: { id: L1.id } }); assert.equal(r.code, 200, JSON.stringify(r.body));
     assert.deepEqual(r.body.lesson.parts, ['listen', 'read', 'speak', 'write']); assert.equal(r.body.lesson.listen.items[0].answer, undefined); assert.equal(r.body.lesson.picture.scene, 'classroom');
-    const ck = await call(e.routes, 'POST /api/spoken/check', { user: U.teacher, body: { itemId: L1.id + '-K1', answer: 0 } }); assert.equal(ck.body.result.correct, true, 'a Listen Keenly question is checked like any other'); }
-  // a teacher records Read Aloud (5 s is enough) and Speak Well; filed under the lesson part, logged
+    const ck = await call(e.routes, 'POST /api/spoken/check', { user: U.teacher, body: { itemId: L1.id + '-K1', answer: 0 } }); assert.equal(ck.body.result.correct, true, 'a Tune In question is checked like any other'); }
+  // a teacher records Read Out (5 s is enough) and Talk Time; filed under the lesson part, logged
   { const e = boot({ courses, answers: [STAFF, T_OPEN] });
     const r = await call(e.routes, 'POST /api/spoken/voice', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, part: 'read', seconds: 8, mime: 'audio/webm', audio } }); assert.equal(r.code, 200, JSON.stringify(r.body));
-    const ins = e.log.find(q => /INSERT INTO se_voice \(/.test(q.text)); assert.ok(ins.vals.includes(L1.id + '#read')); assert.ok(ins.vals.includes('waiting')); assert.ok(String(ins.vals.find(v => /^Read Aloud:/.test(String(v))) || '').length > 0);
-    assert.equal((await call(e.routes, 'POST /api/spoken/voice', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, part: 'speak', seconds: 8, mime: 'audio/webm', audio } })).code, 400, 'Speak Well needs the usual length');
+    const ins = e.log.find(q => /INSERT INTO se_voice \(/.test(q.text)); assert.ok(ins.vals.includes(L1.id + '#read')); assert.ok(ins.vals.includes('waiting')); assert.ok(String(ins.vals.find(v => /^Read Out:/.test(String(v))) || '').length > 0);
+    assert.equal((await call(e.routes, 'POST /api/spoken/voice', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, part: 'speak', seconds: 8, mime: 'audio/webm', audio } })).code, 400, 'Talk Time needs the usual length');
     assert.equal((await call(e.routes, 'POST /api/spoken/voice', { user: U.teacher, body: { learner: 'T:s1', lessonId: L2.id, part: 'speak', seconds: 30, mime: 'audio/webm', audio } })).code, 400, 'a lesson without that part');
     assert.equal((await call(e.routes, 'POST /api/spoken/voice', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, part: 'speak', seconds: 30, mime: 'audio/webm', audio } })).code, 200); }
-  // Read Aloud as practice only: saved as done, nobody else is asked to listen
+  // Read Out as practice only: saved as done, nobody else is asked to listen
   { const e = boot({ courses, answers: [STAFF, [/SELECT k, v FROM se_settings/, [{ k: 'settings', v: JSON.stringify({ teachersOpen: true, onlyReviewed: false, readAloudReview: false }) }]]] });
     await call(e.routes, 'POST /api/spoken/voice', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, part: 'read', seconds: 8, mime: 'audio/webm', audio } });
     assert.ok(e.log.find(q => /INSERT INTO se_voice \(/.test(q.text)).vals.includes('marked')); }
-  // Write Right: too short refused, a good answer saved, one at a time, "Log in as" cannot send
+  // Pen It Down: too short refused, a good answer saved, one at a time, "Log in as" cannot send
   { const e = boot({ courses, answers: [STAFF, T_OPEN] });
     assert.equal((await call(e.routes, 'POST /api/spoken/writing', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, text: 'Hello all.' } })).code, 400);
     const r = await call(e.routes, 'POST /api/spoken/writing', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, text: 'Good morning, dear students. Welcome back.' } }); assert.equal(r.code, 200, JSON.stringify(r.body));
     assert.ok(e.log.some(q => /INSERT INTO se_writing/.test(q.text)));
     assert.equal((await call(e.routes, 'POST /api/spoken/writing', { user: U.imp, body: { learner: 'T:s1', lessonId: L1.id, text: 'Good morning, dear students. Welcome back.' } })).code, 403);
-    assert.equal((await call(e.routes, 'POST /api/spoken/writing', { user: U.teacher, body: { learner: 'T:s1', lessonId: L2.id, text: 'Good morning, dear students. Welcome back.' } })).code, 400, 'no Write Right part'); }
+    assert.equal((await call(e.routes, 'POST /api/spoken/writing', { user: U.teacher, body: { learner: 'T:s1', lessonId: L2.id, text: 'Good morning, dear students. Welcome back.' } })).code, 400, 'no Pen It Down part'); }
   { const e = boot({ courses, answers: [STAFF, T_OPEN, [/FROM se_writing WHERE learner_id = \? AND lesson_id = \? ORDER BY/, [{ id: 'swr_1', status: 'waiting' }]]] });
     assert.equal((await call(e.routes, 'POST /api/spoken/writing', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, text: 'Good morning, dear students. Welcome back.' } })).code, 400, 'already with the mentor'); }
   // the mentor: the Principal approves or sends back with a comment; nobody checks their own; the queue shows it
