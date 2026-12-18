@@ -46,22 +46,22 @@
      "type": "pick",
      "prompt": "Where is Ravi's bag?",
      "options": [
-      "on the desk",
       "on the bed",
+      "on the desk",
       "in the bus"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Ravi says: My bag is on the desk."
     },
     {
      "type": "pick",
      "prompt": "Where was the cat?",
      "options": [
-      "on the mat",
       "on the cup",
-      "on the bed"
+      "on the bed",
+      "on the mat"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Meena says: the cat on the mat."
     },
     {
@@ -147,8 +147,8 @@
      "prompt": "How often does Anil visit the village?",
      "options": [
       "every week",
-      "every year",
-      "every day"
+      "every day",
+      "every year"
      ],
      "answer": 0,
      "why": "We visit the village every week."
@@ -168,11 +168,11 @@
      "type": "pick",
      "prompt": "Who likes the view?",
      "options": [
-      "Anil's wife",
       "Lakshmi",
-      "the driver"
+      "the driver",
+      "Anil's wife"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "My wife likes the view."
     }
    ]
@@ -263,11 +263,11 @@
      "type": "pick",
      "prompt": "How many more questions are there?",
      "options": [
-      "three",
       "two",
-      "thirty"
+      "thirty",
+      "three"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "there are three more"
     },
     {
@@ -350,8 +350,8 @@
      "prompt": "When does the new rule start?",
      "options": [
       "Monday",
-      "Sunday",
-      "next month"
+      "next month",
+      "Sunday"
      ],
      "answer": 0,
      "why": "From Monday"
@@ -360,11 +360,11 @@
      "type": "pick",
      "prompt": "What does the Principal say about mistakes?",
      "options": [
+      "Mistakes get a fine.",
       "Small mistakes are fine.",
-      "No mistakes at all.",
-      "Mistakes get a fine."
+      "No mistakes at all."
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "It is fine to make small mistakes."
     },
     {
@@ -450,33 +450,33 @@
      "type": "pick",
      "prompt": "How many beats in \"pencil\"?",
      "options": [
+      "three",
       "two",
-      "one",
-      "three"
+      "one"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "pen-cil"
     },
     {
      "type": "pick",
      "prompt": "How many beats in \"education\"?",
      "options": [
-      "four",
       "three",
-      "five"
+      "five",
+      "four"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "ed-u-ca-tion"
     },
     {
      "type": "pick",
      "prompt": "Which word has three beats?",
      "options": [
+      "pencil",
       "banana",
-      "pen",
-      "pencil"
+      "pen"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "ba-na-na"
     }
    ]
@@ -550,11 +550,11 @@
      "type": "pick",
      "prompt": "Which part is strong in \"begin\"?",
      "options": [
-      "GIN",
       "BE",
-      "both the same"
+      "both the same",
+      "GIN"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "beGIN"
     },
     {
@@ -650,22 +650,22 @@
      "type": "pick",
      "prompt": "How many students are in Class 5 B?",
      "options": [
-      "30",
+      "33",
       "13",
-      "33"
+      "30"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Thirty. Three-zero."
     },
     {
      "type": "pick",
      "prompt": "How many are absent?",
      "options": [
-      "13",
       "30",
-      "3"
+      "3",
+      "13"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Thirteen. One-three."
     },
     {
@@ -754,22 +754,22 @@
      "type": "pick",
      "prompt": "When is the test?",
      "options": [
-      "Monday",
+      "Friday",
       "Tuesday",
-      "Friday"
+      "Monday"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "on MONDAY, not Tuesday"
     },
     {
      "type": "pick",
      "prompt": "Which chapter?",
      "options": [
+      "six",
       "five",
-      "four",
-      "six"
+      "four"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "chapter FIVE"
     },
     {
@@ -777,8 +777,8 @@
      "prompt": "What must students bring?",
      "options": [
       "a pen",
-      "a pencil",
-      "a book"
+      "a book",
+      "a pencil"
      ],
      "answer": 0,
      "why": "Bring a PEN"
@@ -862,33 +862,33 @@
      "type": "pick",
      "prompt": "Where is Kiran from?",
      "options": [
+      "Vizag",
       "Guntur",
-      "Nellore",
-      "Vizag"
+      "Nellore"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I am from Guntur."
     },
     {
      "type": "pick",
      "prompt": "Which class is Kiran in?",
      "options": [
-      "6 B",
+      "5 B",
       "6 A",
-      "5 B"
+      "6 B"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Class 6 B"
     },
     {
      "type": "pick",
      "prompt": "At the end of \"What is your name?\" the voice goes…",
      "options": [
-      "down",
       "up",
+      "down",
       "flat"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Wh- questions fall."
     }
    ]
@@ -970,11 +970,11 @@
      "type": "pick",
      "prompt": "Why can Kiran not see the board?",
      "options": [
-      "The light is in his eyes.",
       "He has no glasses.",
+      "The light is in his eyes.",
       "The board is dirty."
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "The light is in my eyes."
     },
     {
@@ -987,11 +987,11 @@
      "type": "pick",
      "prompt": "Is it better at the end?",
      "options": [
-      "yes",
+      "we do not know",
       "no",
-      "we do not know"
+      "yes"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Yes, thank you."
     }
    ]
@@ -1069,11 +1069,11 @@
      "type": "pick",
      "prompt": "Why does Ravi want the window open?",
      "options": [
-      "It is very hot.",
       "It is dark.",
-      "It is noisy."
+      "It is noisy.",
+      "It is very hot."
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "It is very hot."
     },
     {
@@ -1081,8 +1081,8 @@
      "prompt": "What does Meena offer?",
      "options": [
       "water",
-      "tea",
-      "a chair"
+      "a chair",
+      "tea"
      ],
      "answer": 0,
      "why": "Would you like some water?"
@@ -1183,11 +1183,11 @@
      "type": "pick",
      "prompt": "What does Kiran say?",
      "options": [
-      "fifteen",
       "fourteen",
-      "sixteen"
+      "sixteen",
+      "fifteen"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Fifteen!"
     },
     {
@@ -1195,8 +1195,8 @@
      "prompt": "\"Do you all agree?\" ends…",
      "options": [
       "up",
-      "down",
-      "flat"
+      "flat",
+      "down"
      ],
      "answer": 0,
      "why": "a yes/no question"
@@ -1278,22 +1278,22 @@
      "type": "pick",
      "prompt": "What does Anil teach?",
      "options": [
-      "science",
+      "maths",
       "English",
-      "maths"
+      "science"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "I teach science."
     },
     {
      "type": "pick",
      "prompt": "Who teaches maths in Class 4?",
      "options": [
-      "Mr Ravi",
+      "Anil",
       "Meena",
-      "Anil"
+      "Mr Ravi"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Mr Ravi teaches maths."
     },
     {
@@ -1387,22 +1387,22 @@
      "type": "pick",
      "prompt": "Does Meena teach maths?",
      "options": [
+      "No, she don't.",
       "No, she doesn't.",
-      "Yes, she does.",
-      "No, she don't."
+      "Yes, she does."
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "No, I don't."
     },
     {
      "type": "pick",
      "prompt": "When does Ravi teach?",
      "options": [
-      "in the morning",
+      "at night",
       "in the afternoon",
-      "at night"
+      "in the morning"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "He teaches in the morning."
     },
     {
@@ -1491,11 +1491,11 @@
      "type": "pick",
      "prompt": "Which class is Ravi teaching?",
      "options": [
-      "Class 6",
+      "Class 7",
       "Class 5",
-      "Class 7"
+      "Class 6"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "I am teaching Class 6."
     },
     {
@@ -1513,11 +1513,11 @@
      "type": "pick",
      "prompt": "What is Mrs Rao sending?",
      "options": [
-      "new books",
       "a teacher",
+      "new books",
       "a letter"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I am sending the new books."
     }
    ]
@@ -1599,11 +1599,11 @@
      "type": "pick",
      "prompt": "Which class does Meena usually teach?",
      "options": [
-      "Class 4",
+      "Class 6",
       "Class 5",
-      "Class 6"
+      "Class 4"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "I teach Class 4 every morning."
     },
     {
@@ -1622,8 +1622,8 @@
      "prompt": "Choose the right sentence for now.",
      "options": [
       "This week I am teaching Class 5.",
-      "This week I teach Class 5 every day always.",
-      "This week I teaching Class 5."
+      "This week I teaching Class 5.",
+      "This week I teach Class 5 every day always."
      ],
      "answer": 0,
      "why": "for now: am + -ing"
@@ -1704,8 +1704,8 @@
      "prompt": "What do Meena's students do every day?",
      "options": [
       "read stories",
-      "write letters",
-      "play games"
+      "play games",
+      "write letters"
      ],
      "answer": 0,
      "why": "My students read stories every day."
@@ -1714,11 +1714,11 @@
      "type": "pick",
      "prompt": "What stories do the children like?",
      "options": [
+      "sports stories",
       "animal stories",
-      "ghost stories",
-      "sports stories"
+      "ghost stories"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "animal stories"
     },
     {
@@ -1726,8 +1726,8 @@
      "prompt": "Which sentence is in the right order?",
      "options": [
       "The children like animal stories.",
-      "Like the children animal stories.",
-      "Animal stories the children like do."
+      "Animal stories the children like do.",
+      "Like the children animal stories."
      ],
      "answer": 0,
      "why": "who + does + what"
@@ -1811,11 +1811,11 @@
      "type": "pick",
      "prompt": "Where is Class 4?",
      "options": [
+      "in the library",
       "on the first floor",
-      "on the ground floor",
-      "in the library"
+      "on the ground floor"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "on the first floor"
     },
     {
@@ -1833,11 +1833,11 @@
      "type": "pick",
      "prompt": "Who keeps the lab keys?",
      "options": [
-      "Mr Ravi",
       "Lakshmi",
-      "Anil"
+      "Anil",
+      "Mr Ravi"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Mr Ravi keeps them."
     }
    ]
@@ -1919,33 +1919,33 @@
      "type": "pick",
      "prompt": "What does Ravi buy?",
      "options": [
-      "an apple, an orange and a banana",
       "two bananas",
-      "an umbrella"
+      "an umbrella",
+      "an apple, an orange and a banana"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "an apple, an orange and a banana"
     },
     {
      "type": "pick",
      "prompt": "Choose the right words.",
      "options": [
-      "an umbrella",
       "a umbrella",
+      "an umbrella",
       "umbrella an"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "umbrella starts with a vowel sound"
     },
     {
      "type": "pick",
      "prompt": "How much is it?",
      "options": [
-      "forty rupees",
       "fourteen rupees",
+      "forty rupees",
       "four hundred rupees"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Forty rupees."
     }
    ]
@@ -2024,8 +2024,8 @@
      "prompt": "Where is the library?",
      "options": [
       "next to the staffroom",
-      "on the second floor",
-      "near the gate"
+      "near the gate",
+      "on the second floor"
      ],
      "answer": 0,
      "why": "The library is next door."
@@ -2034,22 +2034,22 @@
      "type": "pick",
      "prompt": "What does Anil teach?",
      "options": [
+      "Telugu",
       "maths and science",
-      "English",
-      "Telugu"
+      "English"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I teach maths and science."
     },
     {
      "type": "pick",
      "prompt": "Choose the right sentence.",
      "options": [
-      "I teach maths.",
       "I teach the maths.",
-      "I teach a maths."
+      "I teach a maths.",
+      "I teach maths."
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "no article with subjects"
     }
    ]
@@ -2127,33 +2127,33 @@
      "type": "pick",
      "prompt": "Where is the register?",
      "options": [
-      "in the office",
       "on the table",
-      "in the bag"
+      "in the bag",
+      "in the office"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "from the office"
     },
     {
      "type": "pick",
      "prompt": "Where is the duster?",
      "options": [
-      "under the table",
+      "in the cupboard",
       "on the board",
-      "in the cupboard"
+      "under the table"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "under the table"
     },
     {
      "type": "pick",
      "prompt": "What must Kiran switch on?",
      "options": [
-      "the fan",
       "the light",
+      "the fan",
       "the projector"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "switch on the fan"
     }
    ]
@@ -2242,11 +2242,11 @@
      "type": "pick",
      "prompt": "How much is one bus?",
      "options": [
-      "12,500 rupees",
       "1,250 rupees",
+      "12,500 rupees",
       "125,000 rupees"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "twelve thousand five hundred"
     },
     {
@@ -2254,8 +2254,8 @@
      "prompt": "How many buses?",
      "options": [
       "five",
-      "four",
-      "six"
+      "six",
+      "four"
      ],
      "answer": 0,
      "why": "We need five buses"
@@ -2353,11 +2353,11 @@
      "type": "pick",
      "prompt": "On which day do the exams start?",
      "options": [
+      "Wednesday",
       "Monday",
-      "Friday",
-      "Wednesday"
+      "Friday"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "on a Monday"
     }
    ]
@@ -2436,8 +2436,8 @@
      "prompt": "What time is the train?",
      "options": [
       "9.45",
-      "10.15",
-      "10.45"
+      "10.45",
+      "10.15"
      ],
      "answer": 0,
      "why": "a quarter to ten"
@@ -2458,8 +2458,8 @@
      "prompt": "How long is the journey?",
      "options": [
       "2 hours 45 minutes",
-      "3 hours 15 minutes",
-      "2 hours 15 minutes"
+      "2 hours 15 minutes",
+      "3 hours 15 minutes"
      ],
      "answer": 0,
      "why": "two hours and forty-five minutes"
@@ -2543,22 +2543,22 @@
      "type": "pick",
      "prompt": "When does the bus leave?",
      "options": [
-      "7.15",
+      "6.30",
       "7.50",
-      "6.30"
+      "7.15"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "seven fifteen"
     },
     {
      "type": "pick",
      "prompt": "How much is the trip?",
      "options": [
-      "400 rupees",
       "40 rupees",
-      "1,400 rupees"
+      "1,400 rupees",
+      "400 rupees"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Four hundred rupees, with lunch"
     },
     {
@@ -2576,11 +2576,11 @@
      "type": "pick",
      "prompt": "What date is the trip?",
      "options": [
-      "18th",
       "8th",
-      "28th"
+      "28th",
+      "18th"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Saturday the eighteenth"
     }
    ]
@@ -2662,33 +2662,33 @@
      "type": "pick",
      "prompt": "What is the son's name?",
      "options": [
-      "Sai Teja",
       "Anil Kumar",
+      "Sai Teja",
       "Kiran"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Sai Teja"
     },
     {
      "type": "pick",
      "prompt": "Where do they live?",
      "options": [
-      "Kondapalli",
+      "Kakinada",
       "Kondapur",
-      "Kakinada"
+      "Kondapalli"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "K-O-N-D-A-P-A-L-L-I"
     },
     {
      "type": "pick",
      "prompt": "Which class is the boy in?",
      "options": [
-      "Class 7",
+      "Class 8",
       "Class 6",
-      "Class 8"
+      "Class 7"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "My son is in Class 7."
     }
    ]
@@ -2778,22 +2778,22 @@
      "type": "pick",
      "prompt": "What is the story about?",
      "options": [
-      "a clever crow",
       "a lazy lion",
+      "a clever crow",
       "a kind king"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "a clever crow"
     },
     {
      "type": "pick",
      "prompt": "Where do they write the date?",
      "options": [
+      "at the end",
       "at the top of the page",
-      "on the board",
-      "at the end"
+      "on the board"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "at the top of the page"
     }
    ]
@@ -2872,11 +2872,11 @@
      "type": "pick",
      "prompt": "Where does Ravi teach?",
      "options": [
-      "Ongole",
       "Guntur",
+      "Ongole",
       "Nellore"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "at Sri Vidya School in Ongole"
     },
     {
@@ -2884,8 +2884,8 @@
      "prompt": "How long has he been a teacher?",
      "options": [
       "eight years",
-      "eighteen years",
-      "three years"
+      "three years",
+      "eighteen years"
      ],
      "answer": 0,
      "why": "for eight years"
@@ -2894,11 +2894,11 @@
      "type": "pick",
      "prompt": "What is his goal?",
      "options": [
+      "to play cricket",
       "to speak English more confidently",
-      "to teach science",
-      "to play cricket"
+      "to teach science"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I want to speak English more confidently."
     }
    ]
@@ -2982,8 +2982,8 @@
      "prompt": "What did Ravi do at the weekend?",
      "options": [
       "visited his parents",
-      "watched a film",
-      "played cricket"
+      "played cricket",
+      "watched a film"
      ],
      "answer": 0,
      "why": "I visited my parents."
@@ -2992,11 +2992,11 @@
      "type": "pick",
      "prompt": "When will Ravi see Meena again?",
      "options": [
-      "at lunch",
       "after school",
+      "at lunch",
       "tomorrow"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "See you at lunch!"
     },
     {
@@ -3004,8 +3004,8 @@
      "prompt": "What does Meena say to the Principal?",
      "options": [
       "Thank you, madam. You too.",
-      "Bye.",
-      "I am fine."
+      "I am fine.",
+      "Bye."
      ],
      "answer": 0,
      "why": "Thank you, madam. You too."
@@ -3092,22 +3092,22 @@
      "type": "pick",
      "prompt": "How many in each group?",
      "options": [
-      "four",
       "two",
-      "five"
+      "five",
+      "four"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "groups of four"
     },
     {
      "type": "pick",
      "prompt": "How long do they have?",
      "options": [
-      "ten minutes",
       "five minutes",
-      "twenty minutes"
+      "twenty minutes",
+      "ten minutes"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "You have ten minutes."
     }
    ]
@@ -3186,11 +3186,11 @@
      "type": "pick",
      "prompt": "Why does Meena need help?",
      "options": [
+      "She has a meeting.",
       "A parent is waiting.",
-      "She is ill.",
-      "She has a meeting."
+      "She is ill."
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "A parent is waiting in the office."
     },
     {
@@ -3198,8 +3198,8 @@
      "prompt": "What is Class 6 A reading?",
      "options": [
       "chapter three",
-      "chapter six",
-      "a poem"
+      "a poem",
+      "chapter six"
      ],
      "answer": 0,
      "why": "chapter three"
@@ -3208,11 +3208,11 @@
      "type": "pick",
      "prompt": "What does Ravi borrow?",
      "options": [
+      "a pen",
       "a marker",
-      "a book",
-      "a pen"
+      "a book"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "May I borrow your marker?"
     }
    ]
@@ -3290,33 +3290,33 @@
      "type": "pick",
      "prompt": "Who does Ravi want to speak to?",
      "options": [
-      "Mr Rao",
       "Lakshmi",
+      "Mr Rao",
       "the Principal"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "May I speak to Mr Rao, please?"
     },
     {
      "type": "pick",
      "prompt": "Why can Mr Rao not come to the phone?",
      "options": [
-      "He is in a class.",
       "He is on leave.",
-      "He is at lunch."
+      "He is at lunch.",
+      "He is in a class."
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "he is in a class"
     },
     {
      "type": "pick",
      "prompt": "When is the quiz?",
      "options": [
-      "Friday at ten",
+      "Thursday at ten",
       "Friday at two",
-      "Thursday at ten"
+      "Friday at ten"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "The quiz is on Friday at ten."
     }
    ]

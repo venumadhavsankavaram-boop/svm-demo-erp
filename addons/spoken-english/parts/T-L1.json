@@ -46,11 +46,11 @@
      "type": "pick",
      "prompt": "Where should Kiran leave his bag?",
      "options": [
-      "under the desk",
       "on the seat",
+      "under the desk",
       "in the corridor"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "leave it under the desk, not on the seat"
     },
     {
@@ -58,8 +58,8 @@
      "prompt": "What is the story about?",
      "options": [
       "a ship",
-      "a sheep",
-      "a shop"
+      "a shop",
+      "a sheep"
      ],
      "answer": 0,
      "why": "the story about the ship"
@@ -68,11 +68,11 @@
      "type": "pick",
      "prompt": "Which word has the long ee sound?",
      "options": [
-      "seat",
       "sit",
-      "ship"
+      "ship",
+      "seat"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "seat: long ee"
     }
    ]
@@ -162,11 +162,11 @@
      "type": "pick",
      "prompt": "Where is the fool in the story?",
      "options": [
-      "in the room with the cook",
       "in the school",
+      "in the room with the cook",
       "in the pool"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "He is in the room with the cook."
     },
     {
@@ -174,8 +174,8 @@
      "prompt": "Which word has the long oo sound?",
      "options": [
       "room",
-      "book",
-      "look"
+      "look",
+      "book"
      ],
      "answer": 0,
      "why": "room: long oo"
@@ -257,11 +257,11 @@
      "type": "pick",
      "prompt": "Where is Anil's village?",
      "options": [
-      "to the west of the town",
+      "to the east",
       "near the river",
-      "to the east"
+      "to the west of the town"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "to the west of the town"
     },
     {
@@ -269,8 +269,8 @@
      "prompt": "How far is it?",
      "options": [
       "three kilometres",
-      "thirty kilometres",
-      "thirteen kilometres"
+      "thirteen kilometres",
+      "thirty kilometres"
      ],
      "answer": 0,
      "why": "About three kilometres."
@@ -279,11 +279,11 @@
      "type": "pick",
      "prompt": "How many tall trees are there?",
      "options": [
+      "thirteen",
       "thirty",
-      "three",
-      "thirteen"
+      "three"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "thirty tall trees"
     }
    ]
@@ -364,8 +364,8 @@
      "prompt": "What should Asha read?",
      "options": [
       "the first line",
-      "the last line",
-      "the whole page"
+      "the whole page",
+      "the last line"
      ],
      "answer": 0,
      "why": "Read the first line aloud."
@@ -374,22 +374,22 @@
      "type": "pick",
      "prompt": "Why should she speak louder?",
      "options": [
-      "so the back row can hear",
       "because the fan is on",
-      "because it is a test"
+      "because it is a test",
+      "so the back row can hear"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "so the back row can hear"
     },
     {
      "type": "pick",
      "prompt": "Who reads at the end?",
      "options": [
-      "everyone together",
+      "only Ravi",
       "only Asha",
-      "only Ravi"
+      "everyone together"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "everyone, read it together"
     }
    ]
@@ -490,11 +490,11 @@
      "type": "pick",
      "prompt": "Where is the stress in \"photographer\"?",
      "options": [
-      "pho-TOG-ra-pher",
       "PHO-to-gra-pher",
-      "pho-to-GRA-pher"
+      "pho-to-GRA-pher",
+      "pho-TOG-ra-pher"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "pho-TOG-ra-pher"
     }
    ]
@@ -573,22 +573,22 @@
      "type": "pick",
      "prompt": "When is the unit test?",
      "options": [
-      "Wednesday",
       "Friday",
+      "Wednesday",
       "Monday"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "on Wednesday"
     },
     {
      "type": "pick",
      "prompt": "How is Suresh's conduct?",
      "options": [
-      "much better",
       "worse",
-      "the same"
+      "the same",
+      "much better"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Much better."
     },
     {
@@ -596,8 +596,8 @@
      "prompt": "\"I will reCORD the marks.\" Here record is…",
      "options": [
       "a verb",
-      "a noun",
-      "an adjective"
+      "an adjective",
+      "a noun"
      ],
      "answer": 0,
      "why": "verbs: stress on the second part"
@@ -673,33 +673,33 @@
      "type": "pick",
      "prompt": "When will the committee meet?",
      "options": [
-      "Saturday",
       "Friday",
-      "Monday"
+      "Monday",
+      "Saturday"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "on Saturday"
     },
     {
      "type": "pick",
      "prompt": "What must be finished by Friday?",
      "options": [
-      "the attendance and the certificates",
       "the syllabus",
+      "the attendance and the certificates",
       "the exams"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "finish the attendance and the certificates"
     },
     {
      "type": "pick",
      "prompt": "What is changing?",
      "options": [
-      "only the English syllabus",
       "the exam dates",
+      "only the English syllabus",
       "everything"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Only the English syllabus."
     }
    ]
@@ -773,22 +773,22 @@
      "type": "pick",
      "prompt": "What is the lesson about?",
      "options": [
+      "electricity",
       "photosynthesis",
-      "the water cycle",
-      "electricity"
+      "the water cycle"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "learn about photosynthesis"
     },
     {
      "type": "pick",
      "prompt": "Where does it happen?",
      "options": [
-      "in the leaves",
       "in the roots",
-      "in the flowers"
+      "in the flowers",
+      "in the leaves"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "In the leaves."
     },
     {
@@ -796,8 +796,8 @@
      "prompt": "What is the green colour called?",
      "options": [
       "chlorophyll",
-      "carbon dioxide",
-      "oxygen"
+      "oxygen",
+      "carbon dioxide"
      ],
      "answer": 0,
      "why": "chlorophyll"
@@ -875,8 +875,8 @@
      "prompt": "Which page?",
      "options": [
       "twenty",
-      "twelve",
-      "two"
+      "two",
+      "twelve"
      ],
      "answer": 0,
      "why": "page twenty"
@@ -886,8 +886,8 @@
      "prompt": "Where is Kiran's homework?",
      "options": [
       "in his bag",
-      "at home",
-      "on the table"
+      "on the table",
+      "at home"
      ],
      "answer": 0,
      "why": "It is in my bag"
@@ -978,33 +978,33 @@
      "type": "pick",
      "prompt": "Where is Meena going?",
      "options": [
+      "to the canteen",
       "to the staffroom",
-      "to the office",
-      "to the canteen"
+      "to the office"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "to the staffroom"
     },
     {
      "type": "pick",
      "prompt": "What does Ravi want?",
      "options": [
+      "a coffee",
       "a cup of tea",
-      "a glass of water",
-      "a coffee"
+      "a glass of water"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "a cup of tea"
     },
     {
      "type": "pick",
      "prompt": "How much sugar?",
      "options": [
-      "just a little",
       "none",
-      "two spoons"
+      "two spoons",
+      "just a little"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Just a little"
     }
    ]
@@ -1087,33 +1087,33 @@
      "type": "pick",
      "prompt": "What is the capital of India?",
      "options": [
-      "New Delhi",
+      "Hyderabad",
       "Mumbai",
-      "Hyderabad"
+      "New Delhi"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Is it New Delhi?"
     },
     {
      "type": "pick",
      "prompt": "Which river flows through Rajahmundry?",
      "options": [
+      "the Ganga",
       "the Godavari",
-      "the Krishna",
-      "the Ganga"
+      "the Krishna"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "The Godavari"
     },
     {
      "type": "pick",
      "prompt": "\"Do you all know that?\" goes…",
      "options": [
-      "up",
       "down",
-      "flat"
+      "flat",
+      "up"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "a yes/no question rises"
     }
    ]
@@ -1188,33 +1188,33 @@
      "type": "pick",
      "prompt": "When is Sports Day?",
      "options": [
+      "Saturday, 14 January",
       "Saturday, 24 January",
-      "Sunday, 24 January",
-      "Saturday, 14 January"
+      "Sunday, 24 January"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "the twenty-fourth of January"
     },
     {
      "type": "pick",
      "prompt": "What must students wear?",
      "options": [
-      "the white uniform",
       "the house T-shirt",
-      "any clothes"
+      "any clothes",
+      "the white uniform"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "the white uniform"
     },
     {
      "type": "pick",
      "prompt": "When are parents welcome?",
      "options": [
-      "from nine o'clock",
       "from ten o'clock",
+      "from nine o'clock",
       "after lunch"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "from nine o'clock"
     }
    ]
@@ -1294,8 +1294,8 @@
      "prompt": "When did Ravi check the homework?",
      "options": [
       "yesterday",
-      "today",
-      "last week"
+      "last week",
+      "today"
      ],
      "answer": 0,
      "why": "I checked it yesterday."
@@ -1304,22 +1304,22 @@
      "type": "pick",
      "prompt": "Who visited the school?",
      "options": [
-      "the education officer",
       "a parent",
+      "the education officer",
       "the MLA"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "The education officer visited our school"
     },
     {
      "type": "pick",
      "prompt": "Did the officer like the answers?",
      "options": [
-      "yes",
       "no",
+      "yes",
       "we do not know"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "he liked their answers"
     }
    ]
@@ -1401,33 +1401,33 @@
      "type": "pick",
      "prompt": "What was the lesson about?",
      "options": [
-      "the water cycle",
       "the solar system",
-      "plants"
+      "plants",
+      "the water cycle"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "a lesson on the water cycle"
     },
     {
      "type": "pick",
      "prompt": "How many questions did Meena give?",
      "options": [
-      "three",
       "two",
-      "five"
+      "five",
+      "three"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "I gave them three questions."
     },
     {
      "type": "pick",
      "prompt": "What did two groups make?",
      "options": [
-      "a small model",
       "a poster",
+      "a small model",
       "a song"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "made a small model"
     }
    ]
@@ -1506,22 +1506,22 @@
      "type": "pick",
      "prompt": "When is the science fair?",
      "options": [
-      "February",
       "January",
+      "February",
       "March"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "in February"
     },
     {
      "type": "pick",
      "prompt": "What will Ravi do?",
      "options": [
-      "ask for the bigger hall",
       "make posters",
+      "ask for the bigger hall",
       "invite parents"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I will ask the trust for the bigger hall."
     },
     {
@@ -1529,8 +1529,8 @@
      "prompt": "\"We are going to hold a fair\" means…",
      "options": [
       "it is already planned",
-      "they just decided now",
-      "it happened before"
+      "it happened before",
+      "they just decided now"
      ],
      "answer": 0,
      "why": "going to = a plan already made"
@@ -1610,33 +1610,33 @@
      "type": "pick",
      "prompt": "Which progress cards are finished?",
      "options": [
+      "all classes",
       "Classes 5 and 6",
-      "Class 7",
-      "all classes"
+      "Class 7"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I have finished Classes 5 and 6."
     },
     {
      "type": "pick",
      "prompt": "Has Ravi sent the marks?",
      "options": [
-      "yes, already",
+      "he will send them tomorrow",
       "not yet",
-      "he will send them tomorrow"
+      "yes, already"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "he has already sent them"
     },
     {
      "type": "pick",
      "prompt": "When must Class 7 be finished?",
      "options": [
+      "next week",
       "before Thursday",
-      "today",
-      "next week"
+      "today"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "before Thursday"
     }
    ]
@@ -1718,22 +1718,22 @@
      "type": "pick",
      "prompt": "When is the parents' meeting?",
      "options": [
-      "Saturday at 10 a.m.",
       "Sunday at 10 a.m.",
+      "Saturday at 10 a.m.",
       "Saturday at 2 p.m."
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "on Saturday at ten in the morning"
     },
     {
      "type": "pick",
      "prompt": "When do the exams start?",
      "options": [
+      "15 February",
       "15 January",
-      "5 January",
-      "15 February"
+      "5 January"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "in January, on the fifteenth"
     },
     {
@@ -1828,33 +1828,33 @@
      "type": "pick",
      "prompt": "Where is the office?",
      "options": [
-      "opposite the main gate",
       "next to the lab",
-      "behind the building"
+      "behind the building",
+      "opposite the main gate"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "opposite the main gate"
     },
     {
      "type": "pick",
      "prompt": "Where is the library?",
      "options": [
-      "next to the computer lab",
       "on the ground floor",
-      "opposite the gate"
+      "opposite the gate",
+      "next to the computer lab"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "next to the computer lab"
     },
     {
      "type": "pick",
      "prompt": "Where can the visitor park?",
      "options": [
-      "behind the building",
       "in front of the gate",
-      "next to the office"
+      "next to the office",
+      "behind the building"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "Behind the building"
     }
    ]
@@ -1932,22 +1932,22 @@
      "type": "pick",
      "prompt": "Who is not at the meeting?",
      "options": [
-      "Anil",
       "Meena",
-      "Ravi"
+      "Ravi",
+      "Anil"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "everyone is here except Anil"
     },
     {
      "type": "pick",
      "prompt": "Why is 6 B quiet?",
      "options": [
-      "Each child has a worksheet.",
       "They are sleeping.",
+      "Each child has a worksheet.",
       "They are in the lab."
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Each child has a worksheet."
     },
     {
@@ -2037,11 +2037,11 @@
      "type": "pick",
      "prompt": "What has arrived?",
      "options": [
-      "the equipment",
       "the teachers",
+      "the equipment",
       "the books"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Has the equipment arrived? Yes"
     },
     {
@@ -2049,8 +2049,8 @@
      "prompt": "How many chairs?",
      "options": [
       "forty",
-      "fourteen",
-      "four"
+      "four",
+      "fourteen"
      ],
      "answer": 0,
      "why": "forty chairs"
@@ -2060,8 +2060,8 @@
      "prompt": "Choose the right words.",
      "options": [
       "some information",
-      "an information",
-      "informations"
+      "informations",
+      "an information"
      ],
      "answer": 0,
      "why": "information cannot be counted"
@@ -2145,33 +2145,33 @@
      "type": "pick",
      "prompt": "What is in the first period?",
      "options": [
-      "maths",
       "science",
-      "English"
+      "English",
+      "maths"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "maths is in the first period"
     },
     {
      "type": "pick",
      "prompt": "Where is science?",
      "options": [
-      "in the lab",
       "in the classroom",
+      "in the lab",
       "in the library"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "science in the lab"
     },
     {
      "type": "pick",
      "prompt": "What is after lunch?",
      "options": [
-      "social studies",
       "games",
+      "social studies",
       "maths"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Social studies"
     }
    ]
@@ -2249,11 +2249,11 @@
      "type": "pick",
      "prompt": "How does Ravi feel?",
      "options": [
-      "proud",
       "worried",
+      "proud",
       "angry"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I am very proud of my class."
     },
     {
@@ -2357,33 +2357,33 @@
      "type": "pick",
      "prompt": "What time does Anil reach school?",
      "options": [
+      "9.00",
       "8.30",
-      "8.00",
-      "9.00"
+      "8.00"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "reach school at eight thirty"
     },
     {
      "type": "pick",
      "prompt": "What does he always do first?",
      "options": [
+      "eat breakfast",
       "take attendance",
-      "check homework",
-      "eat breakfast"
+      "check homework"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I always take attendance."
     },
     {
      "type": "pick",
      "prompt": "What does he never miss?",
      "options": [
-      "his evening walk",
+      "the bus",
       "lunch",
-      "the bus"
+      "his evening walk"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "I never miss my evening walk."
     }
    ]
@@ -2572,22 +2572,22 @@
      "type": "pick",
      "prompt": "Which day will schools be closed?",
      "options": [
-      "Thursday",
       "Friday",
+      "Thursday",
       "Wednesday"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "tomorrow, Thursday"
     },
     {
      "type": "pick",
      "prompt": "Who announced the holiday?",
      "options": [
-      "the collector",
       "the minister",
+      "the collector",
       "the principal"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "The collector announced the holiday"
     },
     {
@@ -2673,11 +2673,11 @@
      "type": "pick",
      "prompt": "What is the lesson about?",
      "options": [
+      "shapes",
       "fractions",
-      "decimals",
-      "shapes"
+      "decimals"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "learn about fractions"
     },
     {
@@ -2695,11 +2695,11 @@
      "type": "pick",
      "prompt": "Four equal parts: each part is…",
      "options": [
-      "one quarter",
+      "one third",
       "one half",
-      "one third"
+      "one quarter"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "each part is one quarter"
     }
    ]
@@ -2775,8 +2775,8 @@
      "prompt": "When is the meeting?",
      "options": [
       "Friday at 3.30",
-      "Friday at 3.00",
-      "Thursday at 3.30"
+      "Thursday at 3.30",
+      "Friday at 3.00"
      ],
      "answer": 0,
      "why": "on Friday at three thirty"
@@ -2785,33 +2785,33 @@
      "type": "pick",
      "prompt": "Where is it?",
      "options": [
+      "in the office",
       "in the library",
-      "in the staffroom",
-      "in the office"
+      "in the staffroom"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "in the library"
     },
     {
      "type": "pick",
      "prompt": "What should class teachers bring?",
      "options": [
+      "lesson plans",
       "attendance registers",
-      "mark lists",
-      "lesson plans"
+      "mark lists"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "bring your attendance registers"
     },
     {
      "type": "pick",
      "prompt": "How long will it take?",
      "options": [
-      "about 45 minutes",
       "about 15 minutes",
+      "about 45 minutes",
       "two hours"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "About forty-five minutes."
     }
    ]
@@ -2886,11 +2886,11 @@
      "type": "pick",
      "prompt": "What is Ravi's opinion?",
      "options": [
+      "Assembly is boring.",
       "Assembly is very useful.",
-      "Assembly is too long.",
-      "Assembly is boring."
+      "Assembly is too long."
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "I think morning assembly is very useful."
     },
     {
@@ -2898,8 +2898,8 @@
      "prompt": "What is his first reason?",
      "options": [
       "a calm start to the day",
-      "more time for games",
-      "better results"
+      "better results",
+      "more time for games"
      ],
      "answer": 0,
      "why": "a calm start to the day"
@@ -2908,11 +2908,11 @@
      "type": "pick",
      "prompt": "What do Class 5 children do every Monday?",
      "options": [
-      "read the news",
       "sing a song",
+      "read the news",
       "clean the hall"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "read the news every Monday"
     }
    ]
@@ -2996,11 +2996,11 @@
      "type": "pick",
      "prompt": "How many questions should they ask?",
      "options": [
-      "three",
       "two",
+      "three",
       "five"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Ask your partner three questions"
     },
     {
@@ -3101,22 +3101,22 @@
      "type": "pick",
      "prompt": "What did Meena praise in Asha's reading?",
      "options": [
-      "her expression",
       "her speed",
-      "her handwriting"
+      "her handwriting",
+      "her expression"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "with a lot of expression"
     },
     {
      "type": "pick",
      "prompt": "What did Kiran have to read again?",
      "options": [
+      "the whole page",
       "the last line",
-      "the first line",
-      "the whole page"
+      "the first line"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Read the last line once more"
     },
     {
@@ -3200,33 +3200,33 @@
      "type": "pick",
      "prompt": "How should the message start?",
      "options": [
-      "Dear Parent,",
       "Hi!",
+      "Dear Parent,",
       "To whom it may concern"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Start with \"Dear Parent\"."
     },
     {
      "type": "pick",
      "prompt": "What should parents bring?",
      "options": [
-      "the report card",
       "the fees",
-      "a photo"
+      "a photo",
+      "the report card"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "They should bring the report card."
     },
     {
      "type": "pick",
      "prompt": "Why keep it short?",
      "options": [
-      "so parents read it on the phone",
       "to save paper",
-      "because of the rule"
+      "because of the rule",
+      "so parents read it on the phone"
      ],
-     "answer": 0,
+     "answer": 2,
      "why": "so they read it on the phone"
     }
    ]
@@ -3309,11 +3309,11 @@
      "type": "pick",
      "prompt": "What is Asha good at?",
      "options": [
+      "drawing",
       "reading",
-      "maths",
-      "drawing"
+      "maths"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Asha is doing very well in reading."
     },
     {
@@ -3321,8 +3321,8 @@
      "prompt": "What does she need to practise?",
      "options": [
       "multiplication tables",
-      "spelling",
-      "handwriting"
+      "handwriting",
+      "spelling"
      ],
      "answer": 0,
      "why": "practise her multiplication tables"
@@ -3331,11 +3331,11 @@
      "type": "pick",
      "prompt": "How much practice does Meena suggest?",
      "options": [
+      "only on Sundays",
       "ten minutes every evening",
-      "one hour every day",
-      "only on Sundays"
+      "one hour every day"
      ],
-     "answer": 0,
+     "answer": 1,
      "why": "Ten minutes every evening is enough."
     }
    ]

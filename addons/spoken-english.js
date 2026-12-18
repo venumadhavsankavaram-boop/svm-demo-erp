@@ -429,18 +429,30 @@ export function validateItem(it) {
 const acceptedOf = (it) => (Array.isArray(it.answers) ? it.answers : (it.answer != null && typeof it.answer === 'string' ? [it.answer] : [])).map(a => String(a)).filter(Boolean);
 
 /** Gives every exercise a stable id (lesson id + its number) so mistakes and score cards can point at it. */
+/** Mixes the choices of a pick question (fixed per question id) so the right answer is not always first in the list. */
+export function mixPick(it) {
+  if (!it || it.type !== 'pick' || it.mixed || !Array.isArray(it.options) || it.options.length < 2 || !Number.isInteger(it.answer)) return it;
+  // a plain seeded shuffle (unlike seededShuffle it may leave the order as it is, so two-choice questions are not always swapped)
+  let h = 2166136261; for (const ch of 'mix:' + it.id) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  const order = it.options.map((_, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { h = Math.imul(h ^ (h >>> 13), 2654435761) >>> 0; const j = (h >>> 8) % (i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+  const right = it.answer; it.options = order.map(i => it.options[i]); it.answer = order.indexOf(right); it.mixed = true;
+  return it;
+}
 export function prepareCourse(c) {
   const course = JSON.parse(JSON.stringify(c || {}));
   (course.units || []).forEach((u, ui) => {
     u.no = u.no || ui + 1;
     u.id = u.id || `${course.key}-U${u.no}`;
-    (u.testOut || []).forEach((it, i) => { it.id = it.id || `${u.id}-C${i + 1}`; });
+    (u.testOut || []).forEach((it, i) => { it.id = it.id || `${u.id}-C${i + 1}`; mixPick(it); });
     (u.lessons || []).forEach((l, li) => {
       l.no = l.no || li + 1;
       l.id = l.id || `${u.id}-L${l.no}`;
       l.unitId = u.id; l.course = course.key;
       (l.exercises || []).forEach((it, i) => { it.id = it.id || `${l.id}-${i + 1}`; it.lesson = l.id; if (!it.skill) it.skill = l.skill || 'grammar'; if (!it.topic) it.topic = (l.topics || [])[0] || ''; });
+      (l.exercises || []).forEach(mixPick);
       if (l.listen && Array.isArray(l.listen.items)) l.listen.items.forEach((it, i) => { it.id = it.id || `${l.id}-K${i + 1}`; it.lesson = l.id; if (!it.skill) it.skill = 'listening'; if (!it.topic) it.topic = (l.topics || [])[0] || ''; });
+      if (l.listen && Array.isArray(l.listen.items)) l.listen.items.forEach(mixPick);
     });
   });
   return course;

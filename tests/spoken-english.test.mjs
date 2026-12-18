@@ -534,10 +534,22 @@ test('four-part content: every parts file points at a real lesson, every part is
   const dir = path.join(root, 'addons', 'spoken-english', 'parts');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => f.endsWith('.json')) : [];
   const all = S.loadCourseFiles(); const DONE = ['T-F', 'T-L1'];
+  // every level as served: pick answers spread over the positions (mixPick), and still marked right
+  for (const key of Object.keys(all)) {
+    const its = all[key].units.flatMap(u => (u.testOut || []).concat(u.lessons.flatMap(l => S.lessonItems(l)))).filter(it => it.type === 'pick');
+    if (its.length < 10) continue;
+    const most = Math.max(...[0, 1, 2, 3].map(n => its.filter(it => it.answer === n).length));
+    assert.ok(most / its.length <= 0.6, key + ': the right answer is not usually in the same place');
+  }
+  const once = S.mixPick({ id: 'x-1', type: 'pick', options: ['a', 'b', 'c'], answer: 0 }); assert.equal(once.options[once.answer], 'a', 'mixing keeps the right answer');
+  assert.deepEqual(S.mixPick(JSON.parse(JSON.stringify(once))).options, once.options, 'mixed only once');
   for (const f of files) {
     const key = f.replace('.json', ''); assert.ok(all[key], 'parts file for a real level: ' + f);
     const parts = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); const ids = new Set(all[key].units.flatMap(u => u.lessons.map(l => l.id)));
     for (const id of Object.keys(parts)) assert.ok(ids.has(id), 'no such lesson: ' + id);
+    // the right answer must not always sit in the same place (learners would learn the position, not the English)
+    const pos = Object.values(parts).flatMap(p => ((p.listen || {}).items || []).filter(it => it.type === 'pick').map(it => it.answer));
+    if (pos.length >= 10) { const most = Math.max(...[0, 1, 2, 3].map(n => pos.filter(x => x === n).length)); assert.ok(most / pos.length <= 0.6, f + ': right answers are mixed across positions'); }
   }
   for (const key of Object.keys(all)) for (const u of all[key].units) for (const l of u.lessons) {
     if (!S.lessonParts(l).length) { assert.ok(!DONE.includes(key), 'all four parts written for ' + l.id); continue; }
@@ -561,7 +573,7 @@ await routeTest('routes: four-part lessons - Read Out and Talk Time recordings, 
   { const e = boot({ courses, answers: [STAFF, T_OPEN] });
     const r = await call(e.routes, 'GET /api/spoken/lesson/:id', { user: U.teacher, params: { id: L1.id } }); assert.equal(r.code, 200, JSON.stringify(r.body));
     assert.deepEqual(r.body.lesson.parts, ['listen', 'read', 'speak', 'write']); assert.equal(r.body.lesson.listen.items[0].answer, undefined); assert.equal(r.body.lesson.picture.scene, 'classroom');
-    const ck = await call(e.routes, 'POST /api/spoken/check', { user: U.teacher, body: { itemId: L1.id + '-K1', answer: 0 } }); assert.equal(ck.body.result.correct, true, 'a Tune In question is checked like any other'); }
+    const ck = await call(e.routes, 'POST /api/spoken/check', { user: U.teacher, body: { itemId: L1.id + '-K1', answer: courses['T-F'].units[0].lessons[0].listen.items[0].answer } }); assert.equal(ck.body.result.correct, true, 'a Tune In question is checked like any other'); }
   // a teacher records Read Out (5 s is enough) and Talk Time; filed under the lesson part, logged
   { const e = boot({ courses, answers: [STAFF, T_OPEN] });
     const r = await call(e.routes, 'POST /api/spoken/voice', { user: U.teacher, body: { learner: 'T:s1', lessonId: L1.id, part: 'read', seconds: 8, mime: 'audio/webm', audio } }); assert.equal(r.code, 200, JSON.stringify(r.body));
