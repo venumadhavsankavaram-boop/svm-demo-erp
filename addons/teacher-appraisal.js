@@ -42,9 +42,9 @@ export const QUESTIONS = [
 ];
 export const ANSWER_WORDS = { 1: 'Never', 2: 'Sometimes', 3: 'Mostly', 4: 'Always' };
 
-export const DEFAULT_WEIGHTS = { results: 35, visits: 25, survey: 20, record: 20 };
+export const DEFAULT_WEIGHTS = { results: 35, visits: 25, survey: 20, record: 20, discipline: 10 };   // 'discipline' counts only when the school switches it on
 export const DEFAULT_SETTINGS = {
-  visits: true, survey: true, record: true, ranking: false,
+  visits: true, survey: true, record: true, discipline: false, ranking: false,
   weights: DEFAULT_WEIGHTS, minResponses: 10, minClassNo: 6,
   term: 'Term 1', surveyOpen: false, trainingTarget: 50, yearStart: '', yearLabel: '',
 };
@@ -79,13 +79,13 @@ export function normalizeSettings(raw) {
   for (const k of Object.keys(DEFAULT_WEIGHTS)) {
     const n = Number(s.weights && s.weights[k]);
     w[k] = Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n) : DEFAULT_WEIGHTS[k];
-    sum += w[k];
+    if (k !== 'discipline') sum += w[k];   // the four main parts must not all be zero; homework follow-up is optional
   }
   const weights = sum > 0 ? w : Object.assign({}, DEFAULT_WEIGHTS);
   const min = Number(s.minResponses);
   const minC = Number(s.minClassNo);
   return {
-    visits: s.visits !== false, survey: s.survey !== false, record: s.record !== false, ranking: s.ranking === true,
+    visits: s.visits !== false, survey: s.survey !== false, record: s.record !== false, discipline: s.discipline === true, ranking: s.ranking === true,
     weights,
     minResponses: Number.isInteger(min) && min >= 5 && min <= 50 ? min : DEFAULT_SETTINGS.minResponses,   // never below 5, so a result cannot point at one child
     minClassNo: Number.isInteger(minC) && minC >= 0 && minC <= 12 ? minC : DEFAULT_SETTINGS.minClassNo,
@@ -125,8 +125,10 @@ export function validateVisit(b, today) {
   const strengths = clean(b.strengths, MAX.text), improve = clean(b.improve, MAX.text);
   if (strengths.length < 5) return { error: 'Write at least one thing that went well.' };
   if (improve.length < 5) return { error: 'Write at least one thing to improve.' };
+  const g = validateGoal(b.goal, date);
+  if (g.error) return { error: g.error };
   return {
-    ok: { staffId, date, className: clean(b.className, MAX.label), section: clean(b.section, 10), subject: clean(b.subject, MAX.label), ratings, strengths, improve },
+    ok: { goal: g.ok, staffId, date, className: clean(b.className, MAX.label), section: clean(b.section, 10), subject: clean(b.subject, MAX.label), ratings, strengths, improve },
   };
 }
 export const visitScore = (ratings) => {
@@ -170,6 +172,95 @@ export function aggregateSurvey(rows, minResponses) {
   if (n < minResponses) return { n, hidden: true, need: minResponses };
   const perQ = QUESTIONS.map((_, i) => Math.round(list.reduce((a, r) => a + Number(r.answers[i]), 0) / n * 100) / 100);
   return { n, hidden: false, perQ, avg: Math.round(perQ.reduce((a, b) => a + b, 0) / perQ.length * 100) / 100 };
+}
+
+
+/* ---------- a goal for the next visit ---------- */
+export const GOAL_CHECKS = ['progress', 'met', 'notmet'];
+const addDays = (iso, n) => new Date(Date.parse(iso + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+/** One goal may be set with a visit: what the teacher will work on, and by when (within 180 days). Optional on the server so an older screen still works. */
+export function validateGoal(g, visitDate) {
+  if (g === undefined || g === null || (typeof g === 'object' && !clean(g.text, MAX.text) && !clean(g.due, 10))) return { ok: null };
+  if (typeof g !== 'object') return { error: 'Invalid goal.' };
+  const text = clean(g.text, MAX.text), due = clean(g.due, 10);
+  if (text.length < 5) return { error: 'Write the goal in a few words.' };
+  if (!isIsoDate(due)) return { error: 'Choose the date by which the goal should be checked.' };
+  if (isIsoDate(visitDate) && (due < visitDate || due > addDays(visitDate, 180))) return { error: 'The goal date must be after the visit and within 6 months.' };
+  return { ok: { text, due } };
+}
+export function validateGoalCheck(b) {
+  const status = clean(b && b.status, 12), note = clean(b && b.note, MAX.text);
+  if (!GOAL_CHECKS.includes(status)) return { error: 'Choose Met, In progress or Not met.' };
+  if (note.length < 3) return { error: 'Write a short note about what you saw.' };
+  return { ok: { status, note } };
+}
+/** Suggested help, matched to the teacher's weakest area across live visits. Only when that area averages below 3 ("Good"). */
+export const TRAINING_HINTS = {
+  planning: 'A short workshop on writing a simple weekly lesson plan, and sharing plans with a senior teacher',
+  explain: 'Watching a colleague who explains clearly, and a session on checking understanding with quick questions',
+  engage: 'Training on involving every student: pair work, mixed-ability groups, asking different children each time',
+  manage: 'A workshop on classroom routines and using every minute of the period',
+  notebooks: 'Notebook and homework checking routines, such as a weekly rota and a simple tick system',
+  aids: 'Making low-cost teaching aids and using the board and everyday examples',
+};
+export function weakestSkill(visits) {
+  const live = (visits || []).filter(v => !v.voided && v.ratings);
+  if (!live.length) return null;
+  let worst = null;
+  for (const r of RUBRIC) {
+    const vals = live.map(v => Number(v.ratings[r.key])).filter(n => n >= 1 && n <= 4);
+    if (!vals.length) continue;
+    const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+    if (!worst || avg < worst.avg) worst = { key: r.key, label: r.label, avg: Math.round(avg * 100) / 100 };
+  }
+  return worst && worst.avg < 3 ? Object.assign(worst, { hint: TRAINING_HINTS[worst.key] }) : null;
+}
+
+/* ---------- observer check: is one observer much more generous or strict than the others? ---------- */
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const r2 = (n) => Math.round(n * 100) / 100;
+export function calibrateObservers(visits) {
+  const live = (visits || []).filter(v => !v.voided && visitScore(v.ratings) !== null);
+  const by = new Map();
+  live.forEach(v => {
+    const o = by.get(v.observerId) || { id: v.observerId, name: v.observerName || '', visits: [] };
+    o.visits.push(v); by.set(v.observerId, o);
+  });
+  const perTeacher = new Map();   // staffId -> observerId -> average of that observer's visit scores
+  live.forEach(v => {
+    const m = perTeacher.get(v.staffId) || new Map(); const a = m.get(v.observerId) || [];
+    a.push(visitScore(v.ratings)); m.set(v.observerId, a); perTeacher.set(v.staffId, m);
+  });
+  const all = live.map(v => visitScore(v.ratings));
+  const overall = all.length ? r2(mean(all)) : null;
+  const out = Array.from(by.values()).map(o => {
+    const scores = o.visits.map(v => visitScore(v.ratings));
+    const items = []; o.visits.forEach(v => RUBRIC.forEach(r => items.push(Number(v.ratings[r.key]))));
+    const counts = [0, 0, 0, 0, 0]; items.forEach(n => { counts[n] += 1; });
+    const modal = Math.max(counts[1], counts[2], counts[3], counts[4]);
+    const diffs = [];
+    perTeacher.forEach(m => { if (m.has(o.id) && m.size > 1) { const others = []; m.forEach((a, k) => { if (k !== o.id) others.push(mean(a)); }); diffs.push(mean(m.get(o.id)) - mean(others)); } });
+    const vsOthers = diffs.length >= 2 ? r2(mean(diffs)) : null;
+    const flags = [];
+    if (vsOthers !== null && vsOthers >= 0.5) flags.push({ key: 'generous', text: 'Rates higher than other observers on the same teachers' });
+    if (vsOthers !== null && vsOthers <= -0.5) flags.push({ key: 'strict', text: 'Rates lower than other observers on the same teachers' });
+    if (vsOthers === null && scores.length >= 5 && overall !== null && mean(scores) - overall >= 0.7) flags.push({ key: 'generous', text: 'Average well above the school average (no teacher yet seen by a second observer to compare)' });
+    if (vsOthers === null && scores.length >= 5 && overall !== null && overall - mean(scores) >= 0.7) flags.push({ key: 'strict', text: 'Average well below the school average (no teacher yet seen by a second observer to compare)' });
+    if (scores.length >= 4 && modal / items.length >= 0.8) flags.push({ key: 'flat', text: 'Gives almost the same rating to every item, so the form tells little' });
+    return { observerId: o.id, name: o.name, visits: scores.length, teachers: new Set(o.visits.map(v => v.staffId)).size, avg: r2(mean(scores)), fours: r2(counts[4] / items.length * 100), vsOthers, sharedTeachers: diffs.length, flags };
+  }).sort((a, b) => b.visits - a.visits);
+  return { overall, observers: out, enough: out.length >= 2 };
+}
+
+/* ---------- daily discipline: was the homework followed up? (only when the school switches this part on) ---------- */
+export const DISCIPLINE_MIN_ITEMS = 5;
+export const DISCIPLINE_GRACE_DAYS = 3;
+/** items: [{ id, due }], firstMarked: Map(homeworkId -> 'YYYY-MM-DD' the day it was first marked). A homework counts once its due date plus 3 days has passed;
+ *  it is "followed up" if the class was marked within those 3 days. Fewer than 5 counted homework: no score (too few to judge). */
+export function homeworkFollowUp(items, firstMarked, todayIso) {
+  const list = (items || []).filter(i => i && isIsoDate(i.due) && addDays(i.due, DISCIPLINE_GRACE_DAYS) <= todayIso);
+  const followed = list.filter(i => { const m = firstMarked && firstMarked.get(i.id); return m && m <= addDays(i.due, DISCIPLINE_GRACE_DAYS); }).length;
+  return { items: list.length, followed, pct: list.length ? Math.round(followed / list.length * 1000) / 10 : null, low: list.length < DISCIPLINE_MIN_ITEMS };
 }
 
 /* ---------- who sees what ---------- */
@@ -223,6 +314,9 @@ export function installRoutes(app, d) {
     await sql`CREATE TABLE IF NOT EXISTS appraisal_plans (id VARCHAR(40) PRIMARY KEY, staff_id VARCHAR(191) NOT NULL, year_label VARCHAR(40), strengths TEXT, focus TEXT, actions TEXT, written_by VARCHAR(200),
       created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, acknowledged_at DATETIME, INDEX idx_app_staff (staff_id))`;
     try { await sql`ALTER TABLE appraisal_survey_answers ADD COLUMN year_label VARCHAR(40) NULL`; } catch (_) { /* column already there */ }
+    await sql`CREATE TABLE IF NOT EXISTS appraisal_goals (id VARCHAR(40) PRIMARY KEY, staff_id VARCHAR(191) NOT NULL, visit_id VARCHAR(40) NOT NULL, goal TEXT NOT NULL, due_date DATE NOT NULL,
+      status VARCHAR(12) NOT NULL DEFAULT 'open', set_by VARCHAR(200), created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      check_note TEXT, checked_by VARCHAR(200), checked_at DATETIME, INDEX idx_apg_staff (staff_id))`;
     ready = true;
   }
   const rnd = (n) => crypto.randomBytes(n).toString('hex');
@@ -305,6 +399,7 @@ export function installRoutes(app, d) {
       const id = 'vis_' + rnd(8), term = (await settings()).term, o = v.ok;
       await sql`INSERT INTO appraisal_visits (id, staff_id, observer_id, observer_name, observer_role, visit_date, term, class_name, section, subject, ratings, strengths, improve)
         VALUES (${id}, ${o.staffId}, ${String(req.authUser.id)}, ${String(req.authUser.name || '').slice(0, 200)}, ${c.role}, ${o.date}, ${term}, ${o.className}, ${o.section}, ${o.subject}, ${JSON.stringify(o.ratings)}, ${o.strengths}, ${o.improve})`;
+      if (o.goal) await sql`INSERT INTO appraisal_goals (id, staff_id, visit_id, goal, due_date, set_by) VALUES (${'goal_' + rnd(8)}, ${o.staffId}, ${id}, ${o.goal.text}, ${o.goal.due}, ${String(req.authUser.name || '').slice(0, 200)})`;
       await auditNote(req.authUser.name, c.role, 'POST', 'teacher-appraisal-visit', id, `Class visit recorded for staff ${o.staffId}`, req.ip);
       return res.json({ ok: true, id });
     } catch (e) { return fail(res, e, 'visit save'); }
@@ -336,6 +431,52 @@ export function installRoutes(app, d) {
       await sql`UPDATE appraisal_visits SET reply = ${text}, reply_at = NOW() WHERE id = ${req.params.id}`;
       return res.json({ ok: true });
     } catch (e) { return fail(res, e, 'visit reply'); }
+  });
+
+
+  /* ---- goals set at a class visit ---- */
+  const goalRow = (r) => ({ id: r.id, staffId: r.staff_id, visitId: r.visit_id, goal: r.goal, due: String(r.due_date).slice(0, 10), status: r.status, setBy: r.set_by,
+    note: r.check_note || '', checkedBy: r.checked_by || '', checkedAt: r.checked_at || null, createdAt: r.created_at });
+  app.get('/api/appraisal/goals', async (req, res) => {
+    try {
+      const c = await ctx(req, res); if (!c) return; if (growthOff(c, res)) return;
+      if (['Student', 'Parent'].includes(c.role)) return res.status(403).json({ error: 'Not available.' });
+      const staffId = String(req.query.staffId || '');
+      if (!c.all && staffId && staffId !== c.staffId) return res.status(403).json({ error: 'You can see only your own goals.' });
+      const who = c.all ? staffId : c.staffId;
+      if (!who) return res.json({ goals: [] });
+      const rows = await sql`SELECT * FROM appraisal_goals WHERE staff_id = ${who} ORDER BY due_date DESC, created_at DESC`;
+      const visits = (await sql`SELECT * FROM appraisal_visits WHERE staff_id = ${who}`).map(visitRow);
+      return res.json({ goals: rows.map(goalRow), today: todayStr(), suggestion: weakestSkill(visits) });
+    } catch (e) { return fail(res, e, 'goals'); }
+  });
+  app.post('/api/appraisal/goals/:id/check', async (req, res) => {
+    try {
+      const c = await ctx(req, res); if (!c) return;
+      if (!noImpersonation(req, res)) return;
+      if (!canRecordVisit(c.role, c.ov)) return res.status(403).json({ error: 'Only someone who records class visits can check a goal.' });
+      const v = validateGoalCheck(req.body);
+      if (v.error) return res.status(400).json({ error: v.error });
+      const g = (await sql`SELECT id, staff_id, status FROM appraisal_goals WHERE id = ${req.params.id}`)[0];
+      if (!g) return res.status(404).json({ error: 'Not found.' });
+      if (String(g.staff_id) === c.staffId) return res.status(403).json({ error: 'You cannot check your own goal.' });
+      if (g.status === 'met' || g.status === 'notmet') return res.status(409).json({ error: 'This goal has already been decided.' });
+      await sql`UPDATE appraisal_goals SET status = ${v.ok.status}, check_note = ${v.ok.note}, checked_by = ${String(req.authUser.name || '').slice(0, 200)}, checked_at = NOW() WHERE id = ${req.params.id}`;
+      await auditNote(req.authUser.name, c.role, 'POST', 'teacher-appraisal-goal-check', req.params.id, v.ok.status, req.ip);
+      return res.json({ ok: true });
+    } catch (e) { return fail(res, e, 'goal check'); }
+  });
+
+  /* ---- observer check (managers only) ---- */
+  app.get('/api/appraisal/calibration', async (req, res) => {
+    try {
+      const c = await ctx(req, res); if (!c) return;
+      if (!MANAGERS.includes(c.role) && !c.all) return res.status(403).json({ error: 'Only the Admin or Principal can see this.' });
+      const yr = appraisalYear(await settings(), todayStr());
+      const rows = await sql`SELECT * FROM appraisal_visits WHERE visit_date >= ${yr.start}`;
+      const list = rows.map(r => ({ observerId: r.observer_id, observerName: r.observer_name, staffId: r.staff_id, voided: !!r.voided, ratings: JSON.parse(r.ratings || '{}') }));
+      return res.json(Object.assign({ year: yr }, calibrateObservers(list)));
+    } catch (e) { return fail(res, e, 'calibration'); }
   });
 
   /* ---- student feedback ---- */
@@ -459,6 +600,15 @@ export function installRoutes(app, d) {
       const staff = await sql`SELECT id FROM staff`;
       const ids = (wanted || staff.map(s => String(s.id)));
       const people = {};
+      let hw = null;   // homework follow-up, only when the school switched the part on and the homework marking tables exist
+      if (set.discipline) {
+        try {
+          const items = await sql`SELECT id, staff_id, due_date FROM homework_items WHERE due_date >= ${yr.start}`;
+          const marks = await sql`SELECT homework_id, MIN(marked_at) AS m FROM homework_marks GROUP BY homework_id`;
+          const first = new Map(marks.map(m => [String(m.homework_id), m.m ? new Date(m.m).toISOString().slice(0, 10) : null]));
+          hw = { items, first };
+        } catch (_) { hw = null; }
+      }
       for (const id of ids) {
         const visits = (await sql`SELECT * FROM appraisal_visits WHERE staff_id = ${id} AND visit_date >= ${yr.start}`).map(r => ({ observerId: r.observer_id, voided: !!r.voided, ratings: JSON.parse(r.ratings || '{}') }));
         const training = await sql`SELECT hours FROM appraisal_training WHERE staff_id = ${id} AND voided = 0 AND attended_on >= ${yr.start}`;
@@ -467,6 +617,7 @@ export function installRoutes(app, d) {
           visits: set.visits ? aggregateVisits(visits) : null,
           survey: set.survey ? await surveyFor(id, yr.label, set) : null,
           trainingHours: training.reduce((a, r) => a + Number(r.hours || 0), 0),
+          discipline: hw ? homeworkFollowUp(hw.items.filter(i => String(i.staff_id) === id).map(i => ({ id: String(i.id), due: String(i.due_date).slice(0, 10) })), hw.first, todayStr()) : null,
           plan: plan ? { id: plan.id, year: plan.year_label, strengths: plan.strengths, focus: plan.focus, actions: plan.actions, by: plan.written_by, at: plan.created_at, acknowledgedAt: plan.acknowledged_at || null } : null,
         };
       }

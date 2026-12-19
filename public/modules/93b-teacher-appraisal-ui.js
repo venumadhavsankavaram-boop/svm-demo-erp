@@ -120,8 +120,9 @@
     const survey = { score: sv && !sv.hidden ? calc.fromFour(sv.avg) : null, avg: sv && !sv.hidden ? sv.avg : null, n: sv ? sv.n : 0, hidden: !!(sv && sv.hidden), need: sv ? sv.need : 0, perQ: sv && sv.perQ };
     const record = calc.recordPart(row, p.trainingHours || 0, set.trainingTarget || 50);
     const se = S.spoken && S.spoken.on && S.spoken.people ? S.spoken.people[id] || null : null;
-    const comp = calc.composite({ results, visits, survey, record }, set.weights, { visits: set.visits, survey: set.survey, record: set.record }, se ? { score: se.score, weight: S.spoken.weight, label: 'Spoken English' } : null);
-    return { id, row, growth: g, results, visits, survey, record, comp, spoken: se, plan: p.plan || null, hours: p.trainingHours || 0 };
+    const discipline = calc.disciplinePart(p.discipline);
+    const comp = calc.composite({ results, visits, survey, record, discipline }, set.weights, { visits: set.visits, survey: set.survey, record: set.record, discipline: set.discipline }, se ? { score: se.score, weight: S.spoken.weight, label: 'Spoken English' } : null);
+    return { id, row, growth: g, results, visits, survey, record, discipline, comp, spoken: se, plan: p.plan || null, hours: p.trainingHours || 0 };
   }
   const staffName = id => nameOf(staffs().find(s => s.id === id));
 
@@ -157,12 +158,14 @@
         ${set.visits ? partCard(C().LABELS.visits, P.visits.score, [P.visits.n ? `${P.visits.n} visit${P.visits.n > 1 ? 's' : ''} by ${P.visits.observers} observer${P.visits.observers > 1 ? 's' : ''} · average ${P.visits.avg} of 4` : 'No visits recorded yet', P.visits.second ? 'Only one observer so far: a second observer is recommended' : ''].filter(Boolean)) : ''}
         ${set.survey ? partCard(C().LABELS.survey, P.survey.score, [P.survey.hidden ? `${P.survey.n} student${P.survey.n === 1 ? '' : 's'} answered. Results show after ${P.survey.need}, to keep every child anonymous.` : P.survey.n ? `${P.survey.n} students answered · average ${P.survey.avg} of 4` : 'Feedback not collected yet'].filter(Boolean)) : ''}
         ${set.record ? partCard(C().LABELS.record, P.record.score, [esc(P.record.note)].concat(P.record.parts.map(x => esc(x.label) + ': ' + Math.round(x.value) + '%'))) : ''}
+        ${set.discipline ? partCard(C().LABELS.discipline, P.discipline.score, [esc(P.discipline.note)]) : ''}
         ${P.spoken ? partCard('Spoken English (adds only)', P.spoken.score, P.spoken.lines.map(x => esc(x.label) + ': ' + Math.round(x.value)).concat([
           P.spoken.lessonsDone + ' lesson' + (P.spoken.lessonsDone === 1 ? '' : 's') + ' done' + (P.spoken.voiceNotes ? ' · ' + P.spoken.voiceNotes + ' voice note' + (P.spoken.voiceNotes === 1 ? '' : 's') + ' marked' : ''),
           P.spoken.sections.length ? 'English classes: ' + esc(P.spoken.sections.join(', ')) + ' (' + P.spoken.practising + ' of ' + P.spoken.students + ' students practising)' : '',
           c.used.some(u => u.key === 'spoken') ? 'Counted, because it raises the overall score' : esc(c.extraNote || 'Not counted: it would not raise the overall score')].filter(Boolean))) : ''}
       </div>
       ${P.survey.perQ ? `<div class="tga-card"><h4>What students said (average of 4)</h4>${S.questions.map((q, i) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:.82rem;padding:3px 0"><span>${esc(q.en)}</span><b>${P.survey.perQ[i]}</b></div>`).join('')}</div>` : ''}
+      <div class="tga-card"><h4>Goals from class visits</h4><div id="apGoalList" class="tga-hint">Loading…</div></div>
       <div class="tga-card"><h4>Growth plan</h4>${planHtml(P, own)}</div>
       <div class="tga-card"><h4>Training (${P.hours} hours of ${set.trainingTarget || 50} a year)</h4><div id="apTrainList" class="tga-hint">Loading…</div></div>
       ${set.visits ? `<h4 style="margin:14px 0 6px">Class visits</h4><div id="apVisitList"><p class="tga-hint">Loading…</p></div>` : ''}`;
@@ -175,7 +178,25 @@
       ${pl.acknowledgedAt ? `<div class="tga-note">Seen and acknowledged by the teacher on ${dmy(String(pl.acknowledgedAt).slice(0, 10))}</div>` : (own ? `<button class="btn btn-primary btn-sm" onclick="AP.ack('${pl.id}')">I have read this plan</button>` : '<div class="tga-hint">Not yet acknowledged by the teacher</div>')}
       ${isMgr() ? `<div style="margin-top:6px"><button class="btn-edit-text" onclick="AP.planForm('${P.id}')">Write a new plan</button></div>` : ''}</div>`;
   }
+  const goalPill = g => {
+    const late = g.status === 'open' && S.goalToday && g.due < S.goalToday;
+    const m = { open: ['#2f6fed', late ? 'Due for checking' : 'Open'], progress: ['#b8860b', 'In progress'], met: ['#188f86', 'Met'], notmet: ['#d11073', 'Not met'] }[g.status] || ['#9aa3b2', g.status];
+    return `<span class="tga-pill" style="background:${late ? '#b8860b' : m[0]}">${m[1]}</span>`;
+  };
+  function goalsBlock(d, id){
+    S.goalToday = d.today;
+    const list = d.goals || [];
+    const sug = d.suggestion ? `<div class="tga-note"><b>Suggested help:</b> ${esc(d.suggestion.label)} is the lowest area (average ${d.suggestion.avg} of 4). ${esc(d.suggestion.hint)}.</div>` : '';
+    if(!list.length) return sug + '<p class="tga-hint">No goals yet. A goal is set when a class visit is recorded.</p>';
+    return sug + list.map(g => `<div style="border-top:1px solid var(--border);padding:8px 0;font-size:.85rem">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${esc(g.goal)}</b>${goalPill(g)}</div>
+      <div class="tga-hint" style="margin:2px 0">To be checked by ${dmy(g.due)} · set by ${esc(g.setBy || '')} on ${dmy(String(g.createdAt || '').slice(0, 10))}</div>
+      ${g.note ? `<div class="tga-hint" style="margin:2px 0"><b>${esc(g.checkedBy || 'Checked')}:</b> ${esc(g.note)}</div>` : ''}
+      ${isMgr() && (g.status === 'open' || g.status === 'progress') ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn btn-ghost btn-sm" onclick="AP.checkGoal('${g.id}','met','${esc(id)}')">Met</button><button class="btn btn-ghost btn-sm" onclick="AP.checkGoal('${g.id}','progress','${esc(id)}')">In progress</button><button class="btn btn-ghost btn-sm" onclick="AP.checkGoal('${g.id}','notmet','${esc(id)}')">Not met</button></div>` : ''}
+    </div>`).join('');
+  }
   async function fillProfileLists(id, own){
+    try{ const gd = await get('/api/appraisal/goals?staffId=' + encodeURIComponent(id)); const el = $('apGoalList'); if(el) el.innerHTML = goalsBlock(gd, id); }catch(e){ const el = $('apGoalList'); if(el) el.innerHTML = `<p class="tga-hint">${esc(e.message)}</p>`; }
     try{ const v = await get('/api/appraisal/visits?staffId=' + encodeURIComponent(id)); S.visitsOf[id] = v.visits; const el = $('apVisitList'); if(el) el.innerHTML = visitsBlock(v.visits, own); }catch(e){ const el = $('apVisitList'); if(el) el.innerHTML = `<p class="tga-hint">${esc(e.message)}</p>`; }
     try{
       const t = await get('/api/appraisal/training?staffId=' + encodeURIComponent(id)); const el = $('apTrainList');
@@ -190,7 +211,7 @@
   /* ---------- manager screen ---------- */
   function tabs(){
     const set = S.settings;
-    const T = [['profiles', 'Profiles'], set.visits ? ['visits', 'Class visits'] : null, set.survey ? ['survey', 'Student feedback'] : null, ['plans', 'Training & plans'], ['settings', 'Settings']].filter(Boolean);
+    const T = [['profiles', 'Profiles'], set.visits ? ['visits', 'Class visits'] : null, set.visits && isMgr() ? ['observers', 'Observer check'] : null, set.survey ? ['survey', 'Student feedback'] : null, ['plans', 'Training & plans'], ['settings', 'Settings']].filter(Boolean);
     return `<div class="tga-tabs">${T.map(t => `<button class="tga-tab ${S.tab === t[0] ? 'on' : ''}" onclick="AP.tab('${t[0]}')">${t[1]}</button>`).join('')}</div>`;
   }
   function profilesTab(){
@@ -218,6 +239,15 @@
       <button class="btn btn-primary" onclick="AP.visitForm()">+ New class visit</button>
       <div id="apAllVisits" style="margin-top:12px"><p class="tga-hint">Loading…</p></div></div>`;
   }
+  function observersTab(){
+    return `<div class="tga-card"><h4>Observer check</h4><p class="tga-hint">Class-visit scores are only fair if observers rate in a similar way. This page compares observers for the school year ${esc(S.year.label)}. It shows who rates higher or lower than the others <b>on the same teachers</b>, and who gives almost the same rating to every item. It is a conversation starter between observers, not a mark against anyone.</p><div id="apObs"><p class="tga-hint">Loading…</p></div></div>`;
+  }
+  function observersBlock(d){
+    if(!d.observers.length) return '<p class="tga-hint">No class visits recorded yet this year.</p>';
+    const rows = d.observers.map(o => `<tr><td><b>${esc(o.name)}</b></td><td>${o.visits}</td><td>${o.teachers}</td><td>${o.avg} / 4</td><td>${o.fours}%</td><td>${o.vsOthers === null ? '<span class="tga-hint">needs 2 shared teachers</span>' : (o.vsOthers > 0 ? '+' : '') + o.vsOthers}</td>
+      <td>${o.flags.length ? o.flags.map(f => `<span class="tga-pill" style="background:${f.key === 'flat' ? '#b8860b' : '#d11073'}" title="${esc(f.text)}">${f.key === 'generous' ? 'Rates high' : f.key === 'strict' ? 'Rates low' : 'Same rating everywhere'}</span> <span class="tga-hint">${esc(f.text)}</span>`).join('<br>') : '<span class="tga-pill" style="background:#188f86">In line</span>'}</td></tr>`).join('');
+    return `${d.enough ? '' : '<div class="tga-note">Only one observer so far. A second observer on the same teachers is needed before comparing.</div>'}<div style="overflow-x:auto"><table class="tga-table"><thead><tr><th>Observer</th><th>Visits</th><th>Teachers</th><th>Average</th><th>Items rated 4</th><th>Compared with others</th><th>Check</th></tr></thead><tbody>${rows}</tbody></table></div><p class="tga-hint">School average: ${d.overall} of 4. "Compared with others" is the average difference on teachers that more than one observer visited.</p>`;
+  }
   function surveyTab(){
     const s = S.settings;
     const rows = S.ids.map(id => ({ id, p: profileOf(id) }));
@@ -240,10 +270,11 @@
     const s = S.settings, w = s.weights;
     return `<div class="tga-card"><h4>Settings</h4><p class="tga-hint">The marks part is always on. Switch off any other part this school does not use; the remaining parts are scaled up so nobody is marked down for something not measured.</p>
       <div style="display:grid;gap:8px"><label><input type="checkbox" id="apSwV" ${s.visits ? 'checked' : ''}> Class visits</label><label><input type="checkbox" id="apSwS" ${s.survey ? 'checked' : ''}> Student feedback</label><label><input type="checkbox" id="apSwR" ${s.record ? 'checked' : ''}> Professional record (attendance, syllabus, training)</label>
+      <label><input type="checkbox" id="apSwD" ${s.discipline ? 'checked' : ''}> Homework follow-up (share of homework the teacher marked within 3 days of the due date; needs the homework Mark feature in use)</label>
       <label><input type="checkbox" id="apSwK" ${s.ranking ? 'checked' : ''}> Show a ranked list (Admin and Principal only; teachers never see it)</label></div>
       <h4 style="margin-top:14px">How much each part counts</h4><p class="tga-hint">Research on teacher evaluation found that putting too much weight on test marks makes the result unstable. The starting values keep marks at about one third. Only the parts in use are counted, so these numbers do not have to add to 100.</p>
       <div class="tga-row"><div class="f-field"><label>Results (marks and progress)</label><input type="number" id="apWr" min="0" max="100" value="${w.results}"></div><div class="f-field"><label>Class visits</label><input type="number" id="apWv" min="0" max="100" value="${w.visits}"></div>
-      <div class="f-field"><label>Student feedback</label><input type="number" id="apWs" min="0" max="100" value="${w.survey}"></div><div class="f-field"><label>Professional record</label><input type="number" id="apWc" min="0" max="100" value="${w.record}"></div></div>
+      <div class="f-field"><label>Student feedback</label><input type="number" id="apWs" min="0" max="100" value="${w.survey}"></div><div class="f-field"><label>Professional record</label><input type="number" id="apWc" min="0" max="100" value="${w.record}"></div><div class="f-field"><label>Homework follow-up</label><input type="number" id="apWd" min="0" max="100" value="${w.discipline}"></div></div>
       <h4 style="margin-top:14px">School year counted in every profile</h4><p class="tga-hint">Visits, training hours and student feedback are counted only from this school year, so last year's figures never mix in. Change it when the new school year starts.</p>
       <div class="tga-row"><div class="f-field"><label>Year name (e.g. 2026-27)</label><input id="apYl" maxlength="40" value="${esc(S.year.label)}"></div><div class="f-field"><label>Year starts on</label><input type="date" id="apYs" value="${esc(S.year.start)}"></div></div>
       <h4 style="margin-top:14px">Feedback and training</h4>
@@ -254,8 +285,11 @@
   async function paintManager(){
     const host = $('apHost'); if(!host) return;
     let inner = '';
-    if(S.tab === 'profiles') inner = profilesTab(); else if(S.tab === 'visits') inner = visitsTab(); else if(S.tab === 'survey') inner = surveyTab(); else if(S.tab === 'plans') inner = plansTab(); else inner = settingsTab();
+    if(S.tab === 'profiles') inner = profilesTab(); else if(S.tab === 'visits') inner = visitsTab(); else if(S.tab === 'survey') inner = surveyTab(); else if(S.tab === 'plans') inner = plansTab(); else if(S.tab === 'observers') inner = observersTab(); else inner = settingsTab();
     host.innerHTML = `<div class="tga-wrap">${tabs()}${inner}</div>`;
+    if(S.tab === 'observers'){
+      try{ const d = await get('/api/appraisal/calibration'); const el = $('apObs'); if(el) el.innerHTML = observersBlock(d); }catch(e){ const el = $('apObs'); if(el) el.innerHTML = `<p class="tga-hint">${esc(e.message)}</p>`; }
+    }
     if(S.tab === 'visits'){
       try{ const v = await get('/api/appraisal/visits'); const el = $('apAllVisits'); if(el) el.innerHTML = v.visits.length ? v.visits.map(x => `<div style="margin-bottom:4px;font-size:.78rem;font-weight:700;color:var(--navy)">${esc(staffName(x.staffId))}</div>` + visitsBlock([x], false)).join('') : '<p class="tga-hint">No class visits recorded yet.</p>'; }catch(e){ const el = $('apAllVisits'); if(el) el.innerHTML = `<p class="tga-hint">${esc(e.message)}</p>`; }
     }
@@ -277,10 +311,23 @@
       <h4 style="margin:12px 0 4px">Ratings (1 = needs support, 4 = excellent)</h4>
       ${S.rubric.map(r => `<div class="tga-q"><p>${esc(r.label)}</p><div class="tga-rate">${[1, 2, 3, 4].map(n => `<label><input type="radio" name="avR_${r.key}" value="${n}"><span>${n} · ${esc(S.ratingWords[n] || '')}</span></label>`).join('')}</div></div>`).join('')}
       <div class="f-field" style="margin-top:12px"><label>What went well *</label><textarea id="avG" rows="2" maxlength="600"></textarea></div><div class="f-field" style="margin-top:8px"><label>What to improve *</label><textarea id="avI" rows="2" maxlength="600"></textarea></div>
+      <div class="tga-card" style="margin-top:12px;background:#fafbff"><h4>One goal for the next visit *</h4><p class="tga-hint">Something small and clear the teacher will work on, for example "Ask a different child to explain each answer". It will be checked at the next visit.</p>
+        <div class="f-field"><label>Goal</label><textarea id="avGoal" rows="2" maxlength="600"></textarea></div><div class="f-field" style="max-width:220px;margin-top:6px"><label>Check by</label><input type="date" id="avGoalDue" value="${plusDays(30)}"></div></div>
+      <div id="avGoals"></div>
       <div class="modal-actions" style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px"><button class="btn btn-ghost" onclick="AP.close()">Cancel</button><button class="btn btn-primary" id="avSave" onclick="AP.saveVisit()">Save visit</button></div>`, 'apVisit');
     visitSubjects();
   }
+  const plusDays = n => { const d = new Date(Date.now() + n * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  async function visitGoals(){
+    const t = $('avT'), el = $('avGoals'); if(!t || !el) return;
+    try{
+      const d = await get('/api/appraisal/goals?staffId=' + encodeURIComponent(t.value));
+      const open = (d.goals || []).filter(g => g.status === 'open' || g.status === 'progress');
+      el.innerHTML = open.length ? `<div class="tga-card" style="margin-top:12px"><h4>Goals from earlier visits: how did it go?</h4>${open.map(g => `<div style="border-top:1px solid var(--border);padding:6px 0;font-size:.84rem"><b>${esc(g.goal)}</b> <span class="tga-hint">(check by ${dmy(g.due)})</span><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn btn-ghost btn-sm" onclick="AP.checkGoal('${g.id}','met','${esc(t.value)}')">Met</button><button class="btn btn-ghost btn-sm" onclick="AP.checkGoal('${g.id}','progress','${esc(t.value)}')">In progress</button><button class="btn btn-ghost btn-sm" onclick="AP.checkGoal('${g.id}','notmet','${esc(t.value)}')">Not met</button></div></div>`).join('')}</div>` : '';
+    }catch(e){ el.innerHTML = ''; }
+  }
   function visitSubjects(){
+    visitGoals();
     const t = $('avT'); if(!t) return; const id = t.value; const sel = $('avC'); if(!sel) return;
     const opts = [];
     try{ subjectsList.forEach(sub => (sub.sections || []).forEach(sec => { if(subjectStaffForSection(sub, sec).indexOf(id) >= 0) opts.push({ c: sub.className, s: sec, n: sub.name }); })); }catch(e){}
@@ -291,7 +338,8 @@
   async function saveVisit(){
     const o = (window.__apOpts || [])[Number(($('avC') || {}).value)] || {};
     const ratings = {}; S.rubric.forEach(r => { const x = document.querySelector(`input[name="avR_${r.key}"]:checked`); if(x) ratings[r.key] = Number(x.value); });
-    const b = { staffId: $('avT').value, date: $('avD').value, className: o.c || '', section: o.s || '', subject: $('avS').value, ratings, strengths: $('avG').value, improve: $('avI').value };
+    const b = { staffId: $('avT').value, date: $('avD').value, className: o.c || '', section: o.s || '', subject: $('avS').value, ratings, strengths: $('avG').value, improve: $('avI').value, goal: { text: $('avGoal').value, due: $('avGoalDue').value } };
+    if(($('avGoal').value || '').trim().length < 5){ toast('Write one goal for the next visit.'); return; }
     const btn = $('avSave'); btn.disabled = true;
     try{ await post('/api/appraisal/visits', b); toast('Class visit saved.'); closeOverlay('apVisit'); await load(); paintManager(); }
     catch(e){ toast(e.message); btn.disabled = false; }
@@ -330,6 +378,12 @@
       if(!r) return;
       try{ await post('/api/appraisal/visits/' + vid + '/void', { reason: r }); toast('Form cancelled.'); await load(); paintManager(); const o = $('apOv'); if(o){ o.remove(); } }catch(e){ toast(e.message); }
     },
+    async checkGoal(gid, status, sid){
+      const word = { met: 'Met', progress: 'In progress', notmet: 'Not met' }[status];
+      const r = await askReason('Goal: ' + word + '. What did you see? (a few words)', 'Save');
+      if(!r) return;
+      try{ await post('/api/appraisal/goals/' + gid + '/check', { status, note: r }); toast('Goal marked: ' + word + '.'); await visitGoals(); fillProfileLists(sid, false); }catch(e){ toast(e.message); }
+    },
     async addTraining(){
       try{ await post('/api/appraisal/training', { staffId: $('apTrT').value, title: $('apTrN').value, date: $('apTrD').value, hours: $('apTrH').value }); toast('Training saved.'); await load(); paintManager(); }
       catch(e){ toast(e.message); }
@@ -339,15 +393,15 @@
     async saveSettings(){
       const n = id => Number($(id).value);
       try{
-        await put('/api/appraisal/settings', { visits: $('apSwV').checked, survey: $('apSwS').checked, record: $('apSwR').checked, ranking: $('apSwK').checked,
-          weights: { results: n('apWr'), visits: n('apWv'), survey: n('apWs'), record: n('apWc') }, term: $('apTerm').value, yearLabel: $('apYl').value, yearStart: $('apYs').value, minResponses: n('apMin'), minClassNo: n('apCls'), trainingTarget: n('apTgt') });
+        await put('/api/appraisal/settings', { visits: $('apSwV').checked, survey: $('apSwS').checked, record: $('apSwR').checked, discipline: $('apSwD').checked, ranking: $('apSwK').checked,
+          weights: { results: n('apWr'), visits: n('apWv'), survey: n('apWs'), record: n('apWc'), discipline: n('apWd') }, term: $('apTerm').value, yearLabel: $('apYl').value, yearStart: $('apYs').value, minResponses: n('apMin'), minClassNo: n('apCls'), trainingTarget: n('apTgt') });
         toast('Settings saved.'); await load(); paintManager();
       }catch(e){ toast(e.message); }
     },
   };
-  function askReason(msg){
+  function askReason(msg, okText){
     return new Promise(res => {
-      overlay(`<h3>${esc(msg)}</h3><textarea id="apWhy" rows="3" maxlength="600" style="width:100%" placeholder="Reason (at least 8 letters)"></textarea><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px"><button class="btn btn-ghost" id="apWhyNo">Back</button><button class="btn btn-primary" id="apWhyYes">Cancel the form</button></div>`, 'apWhyOv');
+      overlay(`<h3>${esc(msg)}</h3><textarea id="apWhy" rows="3" maxlength="600" style="width:100%" placeholder="${okText ? 'Your note' : 'Reason (at least 8 letters)'}"></textarea><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px"><button class="btn btn-ghost" id="apWhyNo">Back</button><button class="btn btn-primary" id="apWhyYes">${esc(okText || 'Cancel the form')}</button></div>`, 'apWhyOv');
       $('apWhyNo').onclick = () => { closeOverlay('apWhyOv'); res(null); };
       $('apWhyYes').onclick = () => { const v = $('apWhy').value.trim(); closeOverlay('apWhyOv'); res(v || null); };
     });

@@ -10,7 +10,7 @@ test('settings: minimum answers can never be set below 5, weights are kept sane'
   assert.equal(A.normalizeSettings({ minResponses: 5 }).minResponses, 5);
   assert.equal(A.normalizeSettings({ minResponses: 80 }).minResponses, 10);
   const w = A.normalizeSettings({ weights: { results: 50, visits: 'x', survey: -4, record: 500 } }).weights;
-  assert.deepEqual(w, { results: 50, visits: 25, survey: 20, record: 20 });
+  assert.deepEqual(w, { results: 50, visits: 25, survey: 20, record: 20, discipline: 10 });
   assert.deepEqual(A.normalizeSettings({ weights: { results: 0, visits: 0, survey: 0, record: 0 } }).weights, A.DEFAULT_WEIGHTS);
   assert.equal(A.normalizeSettings({}).ranking, false, 'ranked list is off unless switched on');
 });
@@ -73,6 +73,10 @@ function makeDb() {
       sets.forEach(s => { const [c, v] = s.split('=').map(x => x.trim()); patch[c] = v === '?' ? vals[vi++] : (v === 'NOW()' ? new Date() : v); });
       const key = vals[vi]; rows(m[1]).filter(r => String(r[m[3]]) === String(key)).forEach(r => Object.assign(r, patch)); return [];
     }
+    if (/FROM homework_marks GROUP BY homework_id$/i.test(q)) {   // first marking day of each homework
+      const first = new Map(); rows('homework_marks').forEach(r => { const k = String(r.homework_id); if (!first.has(k) || r.marked_at < first.get(k)) first.set(k, r.marked_at); });
+      return Array.from(first, ([homework_id, m]) => ({ homework_id, m }));
+    }
     if ((m = /^SELECT (.+?) FROM (\w+)(?: WHERE (.+?))?(?: ORDER BY .+?)?(?: LIMIT \d+)?$/i.exec(q))) {
       let out = rows(m[2]).slice(); let vi = 0;
       (m[3] ? m[3].split(/ AND /i) : []).forEach(c => {
@@ -128,6 +132,47 @@ const run = async () => {
   t('a school without the add-on is refused everywhere', async () => {
     const e = boot({ on: false });
     for (const k of ['GET /api/appraisal/settings', 'GET /api/appraisal/visits', 'GET /api/appraisal/summary']) { const r = await call(e.routes, k, { user: U.admin }); assert.equal(r.code, 403); assert.equal(r.body.planRestricted, true); }
+  });
+  t('goals: set with a visit, a teacher sees only their own, only a reviewer checks, a decided goal is final', async () => {
+    const e = boot();
+    const bad = await call(e.routes, 'POST /api/appraisal/visits', { user: U.principal, body: visitBody({ goal: { text: 'ab', due: '2026-12-20' } }) }); assert.equal(bad.code, 400, 'goal text too short');
+    assert.equal((await call(e.routes, 'POST /api/appraisal/visits', { user: U.principal, body: visitBody({ goal: { text: 'Ask a different child each time', due: '2027-09-01' } }) })).code, 400, 'more than 6 months away');
+    assert.equal((await call(e.routes, 'POST /api/appraisal/visits', { user: U.principal, body: visitBody({ goal: { text: 'Ask a different child each time', due: '2026-11-01' } }) })).code, 400, 'before the visit');
+    assert.equal((await call(e.routes, 'POST /api/appraisal/visits', { user: U.principal, body: visitBody({ goal: { text: 'Ask a different child each time', due: '2026-12-31' } }) })).code, 200);
+    assert.equal(e.sql.t.appraisal_goals.length, 1);
+    await call(e.routes, 'POST /api/appraisal/visits', { user: U.principal, body: visitBody({ staffId: 't2', goal: { text: 'Use the board for every step', due: '2026-12-31' } }) });
+    const mine = await call(e.routes, 'GET /api/appraisal/goals', { user: U.t1 }); assert.equal(mine.body.goals.length, 1); assert.equal(mine.body.goals[0].staffId, 't1');
+    assert.equal((await call(e.routes, 'GET /api/appraisal/goals', { user: U.t1, query: { staffId: 't2' } })).code, 403);
+    assert.equal((await call(e.routes, 'GET /api/appraisal/goals', { user: U.s1 })).code, 403);
+    const id = e.sql.t.appraisal_goals.find(g => g.staff_id === 't1').id;
+    assert.equal((await call(e.routes, 'POST /api/appraisal/goals/:id/check', { user: U.t1, params: { id }, body: { status: 'met', note: 'Done' } })).code, 403, 'a teacher cannot check their own goal');
+    assert.equal((await call(e.routes, 'POST /api/appraisal/goals/:id/check', { user: U.principal, params: { id }, body: { status: 'great', note: 'ok ok' } })).code, 400);
+    assert.equal((await call(e.routes, 'POST /api/appraisal/goals/:id/check', { user: U.principal, params: { id }, body: { status: 'progress', note: 'Partly seen' } })).code, 200);
+    assert.equal((await call(e.routes, 'POST /api/appraisal/goals/:id/check', { user: U.principal, params: { id }, body: { status: 'met', note: 'Seen in 3 lessons' } })).code, 200);
+    assert.equal((await call(e.routes, 'POST /api/appraisal/goals/:id/check', { user: U.principal, params: { id }, body: { status: 'notmet', note: 'Changed mind' } })).code, 409, 'met is final');
+    assert.ok(e.audits.some(a => a[3] === 'teacher-appraisal-goal-check'));
+  });
+  t('observer check: managers only; flags an observer who rates far higher on the same teachers', async () => {
+    const e = boot();
+    const mk = (obs, name, staff, v) => ({ id: 'v' + Math.random(), staff_id: staff, observer_id: obs, observer_name: name, visit_date: '2026-12-01', voided: 0, ratings: JSON.stringify({ planning: v, explain: v, engage: v, manage: v, notebooks: v, aids: v }) });
+    e.sql.t.appraisal_visits = [mk('o1', 'Principal', 't1', 4), mk('o1', 'Principal', 't2', 4), mk('o2', 'Head', 't1', 3), mk('o2', 'Head', 't2', 2)];
+    assert.equal((await call(e.routes, 'GET /api/appraisal/calibration', { user: U.t1 })).code, 403);
+    const r = await call(e.routes, 'GET /api/appraisal/calibration', { user: U.principal });
+    const o1 = r.body.observers.find(o => o.observerId === 'o1');
+    assert.equal(o1.vsOthers, 1.5); assert.ok(o1.flags.some(f => f.key === 'generous'));
+    assert.equal(r.body.observers.find(o => o.observerId === 'o2').vsOthers, -1.5);
+  });
+  t('homework follow-up: off unless switched on; counts homework marked within 3 days; fewer than 5 gives no score', async () => {
+    const e = boot();
+    let s = await call(e.routes, 'GET /api/appraisal/summary', { user: U.principal }); assert.equal(s.body.people.t1.discipline, null, 'off by default');
+    await call(e.routes, 'PUT /api/appraisal/settings', { user: U.principal, body: { discipline: true } });
+    const hw = (id, due, staff) => ({ id, staff_id: staff, due_date: due });
+    e.sql.t.homework_items = [hw('h1', '2026-11-01', 't1'), hw('h2', '2026-11-02', 't1'), hw('h3', '2026-11-03', 't1'), hw('h4', '2026-11-04', 't1'), hw('h5', '2026-11-05', 't1'), hw('h6', '2026-12-09', 't1'), hw('h7', '2026-11-05', 't2')];
+    e.sql.t.homework_marks = [{ homework_id: 'h1', marked_at: '2026-11-02T10:00:00Z' }, { homework_id: 'h2', marked_at: '2026-11-05T10:00:00Z' }, { homework_id: 'h3', marked_at: '2026-11-20T10:00:00Z' }, { homework_id: 'h5', marked_at: '2026-11-05T08:00:00Z' }];
+    s = await call(e.routes, 'GET /api/appraisal/summary', { user: U.principal });
+    const d = s.body.people.t1.discipline;
+    assert.equal(d.items, 5, 'h6 is not yet due plus 3 days'); assert.equal(d.followed, 3); assert.equal(d.pct, 60); assert.equal(d.low, false);
+    assert.equal(s.body.people.t2.discipline.low, true); assert.equal(s.body.people.t2.discipline.items, 1);
   });
   t('visits: principal records; a teacher cannot; nobody records one about themselves; duplicates and future dates are refused', async () => {
     const e = boot();

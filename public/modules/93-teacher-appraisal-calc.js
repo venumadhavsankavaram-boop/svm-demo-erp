@@ -46,8 +46,15 @@
     return { score: r1(parts.reduce((a, p) => a + p[1], 0) / parts.length), parts: parts.map(p => ({ label: p[0], value: r1(p[1]) })), note: 'Average of ' + parts.map(p => p[0].toLowerCase()).join(', ') };
   }
 
-  const LABELS = { results: 'Students\' results and progress', visits: 'Class visits', survey: 'Student feedback', record: 'Professional record' };
-  const ORDER = ['results', 'visits', 'survey', 'record'];
+  /* discipline = homework followed up: the share of homework (due at least 3 days ago) where the teacher marked the class within 3 days of the due date.
+     Fewer than 5 homework in the year: no score, so nobody is judged on one or two. {items, followed, pct, low} comes from the server. */
+  function disciplinePart(d){
+    if(!d || d.low || num(d.pct) === null) return { score: null, note: d && d.items ? d.items + ' homework so far; a score needs at least 5' : 'No homework marked in the ERP yet' };
+    return { score: r1(clamp(d.pct, 0, 100)), note: d.followed + ' of ' + d.items + ' homework marked within 3 days of the due date' };
+  }
+
+  const LABELS = { results: 'Students\' results and progress', visits: 'Class visits', survey: 'Student feedback', record: 'Professional record', discipline: 'Homework follow-up' };
+  const ORDER = ['results', 'visits', 'survey', 'record', 'discipline'];
 
   /* parts = { results:{score}, visits:{score}, survey:{score}, record:{score} }; weights = {results,visits,survey,record}; on = switches.
      extra (optional) = { score, weight, label }: the Spoken English part. It is ADD-ONLY: it joins the score only when it raises it,
@@ -57,7 +64,7 @@
     const used = [], left = [];
     ORDER.forEach(k => {
       const p = parts[k], w = num(weights && weights[k]) || 0;
-      const enabled = k === 'results' || on[k] !== false;
+      const enabled = k === 'results' || (k === 'discipline' ? on[k] === true : on[k] !== false);   // homework follow-up is off unless the school switches it on
       if(!enabled) return;
       if(p && num(p.score) !== null && w > 0) used.push({ key: k, label: LABELS[k], score: p.score, weight: w });
       else left.push({ key: k, label: LABELS[k] });
@@ -90,5 +97,5 @@
     return scored.map(x => ({ item: x, no: x.composite.used.filter(u => !(u && u.addOnly)).length >= 2 ? ++n : null }));
   }
 
-  window.AppraisalCalc = { fromFour, resultsPart, recordPart, composite, band, rank, LABELS, ORDER };
+  window.AppraisalCalc = { fromFour, resultsPart, recordPart, disciplinePart, composite, band, rank, LABELS, ORDER };
 })();
